@@ -70,9 +70,9 @@ every start of the pod it:
 1. waits until the pod's annotations name the session;
 2. writes the global git configuration on the session volume: the user
    as author, the forge account as committer, no signing, a
-   `commit-msg` hook that gives each commit the author's sign-off once
-   and drops one by the committer, and the forge's URLs rewritten to
-   the push gate;
+   `commit-msg` hook that gives the user's own commits their sign-off
+   once, adds none to a commit by another author, and drops one by the
+   committer, and the forge's URLs rewritten to the push gate;
 3. makes a partial clone of the session's branch through the gate under
    `~/projects/<project>`, or keeps the workspace a previous start left;
    a branch the forge does not have starts from the default branch;

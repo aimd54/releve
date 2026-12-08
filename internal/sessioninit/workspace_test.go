@@ -99,6 +99,29 @@ func TestCommitsCarryAuthorCommitterAndOneSignoff(t *testing.T) {
 	}
 }
 
+func TestCommitsByAnotherAuthorCarryNoSignoff(t *testing.T) {
+	testWorkspace(t)
+	repo := t.TempDir()
+	sessionGit(t, repo, "init", "--quiet")
+	other := "Teammate <t@example.com>"
+	for _, args := range [][]string{
+		{"commit", "--quiet", "--allow-empty", "-s", "--author", other, "-m", "feat: theirs"},
+		{"commit", "--quiet", "--allow-empty", "--author", other, "-m", "feat: also theirs"},
+		{"commit", "--quiet", "--amend", "--allow-empty", "-m", "feat: reworded"},
+	} {
+		sessionGit(t, repo, args...)
+		if got := sessionGit(t, repo, "log", "-1", "--format=%an <%ae>"); got != other {
+			t.Fatalf("%v: author %q, want %q", args, got, other)
+		}
+		if got := sessionGit(t, repo, "log", "-1", "--format=%(trailers:key=Signed-off-by,valueonly)"); got != "" {
+			t.Errorf("%v: sign-off %q, want none", args, got)
+		}
+		if got := sessionGit(t, repo, "log", "-1", "--format=%s"); !strings.HasPrefix(got, "feat: ") {
+			t.Errorf("%v: subject %q lost", args, got)
+		}
+	}
+}
+
 func TestPrepareWorkspaceClonesTheBranchPartially(t *testing.T) {
 	c, f := testWorkspace(t)
 	ctx := context.Background()
