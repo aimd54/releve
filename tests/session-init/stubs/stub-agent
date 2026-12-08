@@ -1,0 +1,15 @@
+#!/bin/sh
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# A stub agent: records its name, arguments, directory, PATH and the
+# variables session-init gives it, then waits as an agent would.
+{
+  printf 'agent: %s' "$(basename "$0")"
+  for a in "$@"; do printf ' %s' "$a"; done
+  printf '\n'
+  printf 'cwd: %s\n' "$PWD"
+  printf 'path: %s\n' "$PATH"
+  env | grep -E '^(DISABLE_|ENABLE_CLAUDEAI_|OPENCODE_|GELLEE_)' | sort | sed 's/^/env: /'
+} >>"$RELEVE_STUB_LOG"
+exec sleep 600
