@@ -1,0 +1,49 @@
+# Contributing to releve
+
+## Commits
+
+- Sign off every commit (`git commit -s`): the Developer Certificate of
+  Origin, <https://developercertificate.org/>.
+- Conventional Commits, scoped by area: `feat(gate): ...`,
+  `fix(session): ...`, `build: ...`, `ci: ...`, `docs(adr): ...`.
+- Linear history: rebase, never merge.
+- `make check` passes on every commit.
+- Run `make hooks` once in a clone: the publication gate then checks
+  every push to this repository.
+
+## Layout
+
+- `cmd/releve-gate`: the push gate's binary.
+- `internal/`: the Go packages, one concern each. `internal/session`
+  reads a session's identity from its pod's annotations, and
+  `internal/gate` is the push gate.
+- `images/`: container images.
+- `ci/`: the publication gate and its hook.
+- `docs/adr/`: decision records; `docs/architecture.md`: how the parts
+  fit together.
+
+## Building and testing
+
+- `make check` runs every gate: formatting, vet, lint, tidiness, the
+  Go tests and the Markdown lint.
+- `make test-image-gate` builds the push gate's image and checks it.
+  Docker is needed.
+
+## Tests
+
+- Assert the state that must be present, never only the absence of an
+  error.
+- See every new test fail once before trusting it.
+
+## Source headers
+
+Source files, workflows and the Makefile start with:
+
+    Copyright The releve Authors
+    SPDX-License-Identifier: Apache-2.0
+
+## Decisions
+
+A decision that binds more than one component or a public interface, is
+costly to reverse, or departs from an upstream default gets an ADR in
+`docs/adr/`, with a line in its index.

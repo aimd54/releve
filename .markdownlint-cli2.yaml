@@ -1,0 +1,13 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# markdownlint-cli2 configuration, used by make lint-docs and CI.
+
+config:
+  # Line length: wide tables and long links are kept on purpose.
+  MD013: false
+  # Table pipe alignment: padded and compact tables are both fine.
+  MD060: false
+
+# Skip anything gitignored.
+gitignore: true

@@ -1,0 +1,9 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+
+[tools]
+go = "1.27.4"
+node = "26.12.1"
+"npm:markdownlint-cli2" = "0.24.0"
+"aqua:golangci/golangci-lint" = "2.15.0"
+"aqua:gitleaks/gitleaks" = "8.28.0"
