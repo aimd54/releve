@@ -18,5 +18,25 @@ hooks: ## Run the publication gate before every push to the public repository
 lint-docs: ## Lint the Markdown files
 	markdownlint-cli2 "**/*.md"
 
+.PHONY: fmt-check
+fmt-check: ## Fail if any Go file needs gofmt
+	@out=$$(gofmt -l $$(git ls-files '*.go')); if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+.PHONY: vet
+vet: ## Run go vet
+	go vet ./...
+
+.PHONY: lint
+lint: ## Run golangci-lint
+	golangci-lint run
+
+.PHONY: tidy-check
+tidy-check: ## Fail if go.mod or go.sum are not tidy
+	go mod tidy -diff
+
+.PHONY: test
+test: ## Run the Go tests with the race detector
+	go test -race -timeout 10m ./...
+
 .PHONY: check
-check: lint-docs ## Every local gate; CI runs the same
+check: fmt-check vet lint tidy-check test lint-docs ## Every local gate; CI runs the same
