@@ -39,6 +39,11 @@ Interfaces in the first version:
   mobile client is added.
 - Any session can be reached with `attach`, the tmux terminal.
 
+releve runs no server of its own: the CLI creates claims with the
+user's cluster credentials, and Agent Sandbox's controller reconciles
+them. Whoever holds the session Role can exec into every session pod,
+and is trusted with what those pods hold.
+
 ## Push gate
 
 `releve-gate` runs in the session pod beside the agent, as another

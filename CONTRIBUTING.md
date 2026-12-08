@@ -10,6 +10,9 @@
 - `make check` passes on every commit.
 - Run `make hooks` once in a clone: the publication gate then checks
   every push to this repository.
+- Values that belong to one installation (hosts, accounts, allowlists)
+  stay out of this repository; they live in the installation's own
+  private deployment repository.
 
 ## Layout
 
@@ -46,4 +49,7 @@ Source files, workflows and the Makefile start with:
 
 A decision that binds more than one component or a public interface, is
 costly to reverse, or departs from an upstream default gets an ADR in
-`docs/adr/`, with a line in its index.
+`docs/adr/`, with a line in its index. A record is for a decision a
+reader would otherwise undo without knowing what breaks; what a version
+includes, and what waits for a later one, belongs in
+`docs/roadmap.md`.
