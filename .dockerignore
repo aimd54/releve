@@ -1,0 +1,7 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
