@@ -57,3 +57,18 @@ ENV DISABLE_UPDATES=1 DISABLE_INSTALLATION_CHECKS=1
 
 FROM base AS opencode
 COPY --from=agents /out/opencode /usr/local/bin/opencode
+
+# session-init's tests, run by make test-session-init; never published.
+FROM base AS test
+USER 0:0
+# bats needs ps or pkill to enforce BATS_TEST_TIMEOUT.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends procps \
+ && rm -rf /var/lib/apt/lists/*
+ADD https://github.com/bats-core/bats-core.git#eb7f42f8d608ac693d7a4b67474f6714ea68cfc5 /opt/bats-core
+RUN /opt/bats-core/install.sh /usr/local
+COPY tests/session-init/ /tests/session-init/
+USER 1000:1000
+ENV BATS_TEST_TIMEOUT=120
+ENTRYPOINT ["bats"]
+CMD ["--timing", "/tests/session-init"]

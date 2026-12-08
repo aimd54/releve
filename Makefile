@@ -60,5 +60,10 @@ image-session: ## Build the session images, one per agent
 test-image-session: image-session ## Build the session images and check them
 	hack/test-session-image.sh $(SESSION_IMAGE):claude-code-$(SESSION_TAG) $(SESSION_IMAGE):opencode-$(SESSION_TAG)
 
+.PHONY: test-session-init
+test-session-init: ## Run session-init's bats tests in the session image's test target
+	docker build -f images/session/Dockerfile --target test -t $(SESSION_IMAGE):test-$(SESSION_TAG) .
+	docker run --rm $(SESSION_IMAGE):test-$(SESSION_TAG)
+
 .PHONY: check
 check: fmt-check vet lint tidy-check test lint-docs ## Every local gate; CI runs the same

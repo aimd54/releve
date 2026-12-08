@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# A stub mise: records its arguments and directory.
+printf 'mise: %s | cwd: %s\n' "$*" "$PWD" >>"$RELEVE_STUB_LOG"

@@ -1,0 +1,166 @@
+#!/usr/bin/env bats
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# session-init against a gate of bare repositories, gellee from the
+# image, and stub agents. Each test asserts the state session-init left.
+
+load helpers
+bats_require_minimum_version 1.5.0
+
+setup() {
+  setup_session
+}
+
+@test "waits for the claim, then clones the session's branch partially through the gate" {
+  start_init
+  sleep 1
+  [ ! -e "$WS" ]
+  annotate
+  login
+  wait_for 30 agent_started
+  [ "$(git -C "$WS" rev-parse HEAD)" = "$(fixture_git -C "$GATE/team/app.git" rev-parse agent/x)" ]
+  [ "$(git -C "$WS" rev-parse --abbrev-ref HEAD)" = agent/x ]
+  [ "$(git -C "$WS" config remote.origin.url)" = https://forge.invalid/team/app.git ]
+  [ "$(git -C "$WS" config remote.origin.promisor)" = true ]
+  [ "$(git -C "$WS" config remote.origin.partialclonefilter)" = blob:none ]
+}
+
+@test "commits carry the user as author, the forge account as committer and one sign-off, and push through the gate" {
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  printf 'x\n' >"$WS/x.txt"
+  git -C "$WS" add x.txt
+  git -C "$WS" commit -q -m "feat: x"
+  [ "$(git -C "$WS" log -1 --format='%an <%ae>|%cn <%ce>')" = 'Ada Author <ada@example.com>|releve bot <bot@forge.invalid>' ]
+  [ "$(git -C "$WS" log -1 --format='%(trailers:key=Signed-off-by,valueonly)')" = 'Ada Author <ada@example.com>' ]
+  git -C "$WS" push -q
+  [ "$(fixture_git -C "$GATE/team/app.git" rev-parse agent/x)" = "$(git -C "$WS" rev-parse HEAD)" ]
+}
+
+@test "links the project's private files, and gellee's hook shows the project's status" {
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  [ -L "$WS/plan.private.md" ]
+  [ "$(cat "$WS/plan.private.md")" = "the plan" ]
+  [ "$(git -C "$HOME/state" rev-parse HEAD)" = "$(fixture_git -C "$GATE/team/state.git" rev-parse main)" ]
+  settings=$HOME/.claude/settings.json
+  [ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$settings")" = /opt/gellee/bin/gellee-session-start ]
+  [ "$(jq -r '.hooks.UserPromptSubmit[0].hooks[0].command' "$settings")" = /opt/gellee/bin/gellee-prompt ]
+  [ "$(jq -r '.env.GELLEE_STATE' "$settings")" = "$HOME/state" ]
+  [ -f "$HOME/.claude/skills/handoff/SKILL.md" ]
+  grep -qx "env: GELLEE_PROJECTS_ROOT=$HOME/projects" "$RELEVE_STUB_LOG"
+  out=$(cd "$WS" && GELLEE_STATE=$HOME/state GELLEE_PROJECTS_ROOT=$HOME/projects gellee-session-start </dev/null)
+  printf '%s' "$out" | grep -q 'Start with Task 1\.'
+}
+
+@test "starts Claude only once logged in, with Remote Control and its network switches" {
+  annotate
+  start_init
+  wait_for 30 test -d "$WS/.git"
+  sleep 1
+  run ! agent_started
+  run ! tmux has-session -t releve
+  login
+  wait_for 10 agent_started
+  grep -qx 'agent: claude --remote-control s1' "$RELEVE_STUB_LOG"
+  grep -qx "cwd: $WS" "$RELEVE_STUB_LOG"
+  for v in DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 ENABLE_CLAUDEAI_MCP_SERVERS=false; do
+    grep -qx "env: $v" "$RELEVE_STUB_LOG"
+  done
+  grep -q "^path: $HOME/.local/share/mise/shims:" "$RELEVE_STUB_LOG"
+  [ "$(jq -r '.hasCompletedOnboarding' "$HOME/.claude.json")" = true ]
+  [ "$(jq -r --arg w "$WS" '.projects[$w].hasTrustDialogAccepted' "$HOME/.claude.json")" = true ]
+  tmux has-session -t releve
+}
+
+@test "a restart keeps the workspace and its unpushed work, and continues the conversation" {
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  git -C "$WS" commit -q --allow-empty -m "feat: local"
+  local_head=$(git -C "$WS" rev-parse HEAD)
+  printf 'draft\n' >"$WS/draft.txt"
+  jq --arg w "$WS" '.projects[$w].lastSessionId = "c1"' "$HOME/.claude.json" >"$BATS_TEST_TMPDIR/claude.json"
+  mv "$BATS_TEST_TMPDIR/claude.json" "$HOME/.claude.json"
+  stop_init
+  [ "$INIT_STATUS" -eq 0 ]
+  run ! tmux has-session -t releve
+  rm -rf "$GATE/team/app.git"
+  : >"$RELEVE_STUB_LOG"
+  start_init
+  wait_for 30 agent_started
+  [ "$(git -C "$WS" rev-parse HEAD)" = "$local_head" ]
+  [ -f "$WS/draft.txt" ]
+  grep -qx 'agent: claude --continue --remote-control s1' "$RELEVE_STUB_LOG"
+}
+
+@test "a branch the forge does not have starts from its default branch" {
+  annotate agent/new
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(git -C "$WS" rev-parse --abbrev-ref HEAD)" = agent/new ]
+  [ "$(git -C "$WS" rev-parse HEAD)" = "$(fixture_git -C "$GATE/team/app.git" rev-parse main)" ]
+}
+
+@test "installs the project's tools with mise once mise trusts its mise.toml" {
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  grep -qx "mise: trust $WS/mise.toml | cwd: $WS" "$RELEVE_STUB_LOG"
+  grep -qx "mise: install | cwd: $WS" "$RELEVE_STUB_LOG"
+  [ "$(grep -n '^mise: trust' "$RELEVE_STUB_LOG" | cut -d: -f1)" -lt "$(grep -n '^mise: install' "$RELEVE_STUB_LOG" | cut -d: -f1)" ]
+}
+
+@test "opencode serves on localhost with the gateway's model and a password kept across restarts" {
+  export RELEVE_AGENT=opencode RELEVE_INTERFACE=opencode-web
+  export RELEVE_MODEL_GATEWAY=http://gateway.invalid:8080/v1 RELEVE_MODEL_NAME=local/qwen
+  annotate
+  start_init
+  wait_for 30 agent_started
+  grep -qx 'agent: opencode serve --hostname 127.0.0.1 --port 4096' "$RELEVE_STUB_LOG"
+  pw_file=$HOME/.config/releve/opencode-password
+  [ "$(stat -c %a "$pw_file")" = 600 ]
+  grep -Eqx '[0-9a-f]{64}' "$pw_file"
+  pw=$(cat "$pw_file")
+  grep -qx "env: OPENCODE_PASSWORD=$pw" "$RELEVE_STUB_LOG"
+  grep -qx 'env: OPENCODE_DISABLE_MODELS_FETCH=1' "$RELEVE_STUB_LOG"
+  cfg=$HOME/.config/opencode/opencode.jsonc
+  [ "$(jq -r '.model' "$cfg")" = releve/default ]
+  [ "$(jq -r '.providers.releve.settings.baseURL' "$cfg")" = http://gateway.invalid:8080/v1 ]
+  [ "$(jq -r '.providers.releve.models.default.modelID' "$cfg")" = local/qwen ]
+  [ -f "$HOME/.claude/skills/handoff/SKILL.md" ]
+  stop_init
+  : >"$RELEVE_STUB_LOG"
+  start_init
+  wait_for 30 agent_started
+  grep -qx "env: OPENCODE_PASSWORD=$pw" "$RELEVE_STUB_LOG"
+}
+
+@test "refuses a branch outside agent/ and clones nothing" {
+  annotate main
+  run session-init
+  [ "$status" -ne 0 ]
+  printf '%s' "$output" | grep -q 'invalid branch'
+  [ ! -e "$WS" ]
+}
+
+@test "exits with an error when the agent's tmux session ends, so the pod restarts it" {
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  tmux kill-session -t releve
+  INIT_STATUS=0
+  wait "$INIT_PID" || INIT_STATUS=$?
+  INIT_PID=
+  [ "$INIT_STATUS" -ne 0 ]
+  grep -q "tmux session ended" "$BATS_TEST_TMPDIR/init.log"
+}
