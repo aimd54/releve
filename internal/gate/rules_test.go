@@ -109,3 +109,16 @@ func TestOwnsStatePath(t *testing.T) {
 		}
 	}
 }
+
+func TestRoleOfRefusesASessionOnAServedRepository(t *testing.T) {
+	c := testConfig()
+	for _, repo := range []string{"team/state", "team/memories", "Team/State", "TEAM/memories"} {
+		s := testSession
+		s.Repository = repo
+		for _, served := range []string{repo, "team/state", "team/memories"} {
+			if role, ok := c.RoleOf(s, served); ok {
+				t.Errorf("session repository %s: RoleOf(%s) = %v, want no role", repo, served, role)
+			}
+		}
+	}
+}
