@@ -30,8 +30,12 @@ const (
 func isZero(oid string) bool { return strings.Trim(oid, "0") == "" }
 
 // RoleOf returns repo's role for session s; false when the gate does not
-// serve repo.
+// serve repo, and for every repo when the session's own repository is the
+// state or memory repository (compared without regard to case).
 func (c Config) RoleOf(s session.Session, repo string) (Role, bool) {
+	if strings.EqualFold(s.Repository, c.StateRepo) || strings.EqualFold(s.Repository, c.MemoryRepo) {
+		return 0, false
+	}
 	switch repo {
 	case s.Repository:
 		return RoleSession, true
