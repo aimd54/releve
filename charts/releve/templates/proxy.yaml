@@ -1,0 +1,142 @@
+{{- /*
+Copyright The releve Authors
+SPDX-License-Identifier: Apache-2.0
+
+One Smokescreen per profile: its allowlist is the ACL's default rule,
+applied to every client since no client presents a role. Its policy
+admits the profile's session pods and lets it reach cluster DNS and TCP
+443 outside private ranges: plain HTTP and other ports stop there.
+*/ -}}
+{{- range $name, $p := .Values.profiles }}
+{{- $proxy := include "releve.proxyName" $name }}
+{{- $acl := dict "version" "v1" "services" (list) "default" (dict "name" $name "project" "releve" "action" "enforce" "allowed_domains" (include "releve.allowlist" $p | fromJsonArray)) }}
+{{- $config := dict "ip" "0.0.0.0" "port" 3128 "allow_missing_role" true "idle_timeout" $.Values.proxy.idleTimeout "acl_file" "/etc/smokescreen/acl.yaml" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $proxy }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: proxy
+    releve.aimd54.github.io/profile: {{ $name }}
+data:
+  config.yaml: |
+    {{- toYaml $config | nindent 4 }}
+  acl.yaml: |
+    {{- toYaml $acl | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $proxy }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: proxy
+    releve.aimd54.github.io/profile: {{ $name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "releve.selector" (dict "root" $ "profile" $name "component" "proxy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "releve.selector" (dict "root" $ "profile" $name "component" "proxy") | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s" (toYaml $config) (toYaml $acl) | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: smokescreen
+          image: {{ $.Values.images.proxy }}
+          args:
+            - --config-file=/etc/smokescreen/config.yaml
+          ports:
+            - name: proxy
+              containerPort: 3128
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: proxy
+            periodSeconds: 5
+          resources:
+            {{- toYaml $.Values.proxy.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/smokescreen
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $proxy }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $proxy }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: proxy
+    releve.aimd54.github.io/profile: {{ $name }}
+spec:
+  selector:
+    {{- include "releve.selector" (dict "root" $ "profile" $name "component" "proxy") | nindent 4 }}
+  ports:
+    - name: proxy
+      port: 3128
+      targetPort: proxy
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $proxy }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: proxy
+    releve.aimd54.github.io/profile: {{ $name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "releve.selector" (dict "root" $ "profile" $name "component" "proxy") | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "releve.selector" (dict "root" $ "profile" $name "component" "session") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 3128
+  egress:
+    {{- include "releve.dnsEgress" $ | nindent 4 }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 443
+{{- end }}

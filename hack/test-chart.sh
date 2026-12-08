@@ -97,6 +97,50 @@ refuse "an author without an address" "at '/author/email'" \
   'author.email="ada"'
 
 # Proxy (Task 2).
+cm='select(.kind == "ConfigMap" and .metadata.name == "releve-proxy-opus-claude")'
+expect "one proxy per profile" \
+  '[select(.kind == "Deployment")] | length' "3"
+expect "Claude's allowlist: Anthropic's hosts and the profile's, sorted" \
+  "$cm"' | .data["acl.yaml"] | from_yaml | .default.allowed_domains | join(",")' \
+  "api.anthropic.com,platform.claude.com,proxy.golang.org,sum.golang.org"
+expect "opencode's allowlist: the profile's hosts only" \
+  'select(.kind == "ConfigMap" and .metadata.name == "releve-proxy-qwen-opencode") | .data["acl.yaml"] | from_yaml | .default.allowed_domains | join(",")' \
+  "proxy.golang.org,sum.golang.org"
+expect "a host listed twice is allowed once" \
+  'select(.kind == "ConfigMap" and .metadata.name == "releve-proxy-probe") | .data["acl.yaml"] | from_yaml | .default.allowed_domains | join(",")' \
+  "*.nip.io,api.anthropic.com,localtest.me,platform.claude.com"
+expect "the ACL enforces its default rule, with no service rules" \
+  "$cm"' | .data["acl.yaml"] | from_yaml | [.version, .default.action, (.services | length)] | join(",")' \
+  "v1,enforce,0"
+expect "the proxy needs no client identity, idles out at 5m, listens on 3128" \
+  "$cm"' | .data["config.yaml"] | from_yaml | [.allow_missing_role, .idle_timeout, .port, .acl_file] | join(",")' \
+  "true,5m,3128,/etc/smokescreen/acl.yaml"
+dep='select(.kind == "Deployment" and .metadata.name == "releve-proxy-opus-claude")'
+expect "the proxy runs the pinned image with its configuration" \
+  "$dep"' | .spec.template.spec.containers[0] | [.image, .args[0]] | join(" ")' \
+  "registry.internal/releve-proxy@sha256:4444444444444444444444444444444444444444444444444444444444444444 --config-file=/etc/smokescreen/config.yaml"
+expect "the proxy restarts when its configuration changes" \
+  "$dep"' | .spec.template.metadata.annotations["checksum/config"] | test("^[0-9a-f]{64}$")' \
+  "true"
+expect "the proxy has no service account token" \
+  "$dep"' | .spec.template.spec.automountServiceAccountToken' "false"
+expect "the proxy's root filesystem is read-only" \
+  "$dep"' | .spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem' "true"
+expect "the Service selects the profile's proxy pods" \
+  'select(.kind == "Service" and .metadata.name == "releve-proxy-opus-claude") | .spec.selector | to_entries | map(.key + "=" + .value) | join(",")' \
+  "app.kubernetes.io/name=releve,app.kubernetes.io/instance=releve,app.kubernetes.io/component=proxy,releve.aimd54.github.io/profile=opus-claude"
+pp='select(.kind == "NetworkPolicy" and .metadata.name == "releve-proxy-opus-claude")'
+expect "the proxy admits its own profile's sessions only, on 3128" \
+  "$pp"' | .spec.ingress[0] | (.from[0].podSelector.matchLabels | to_entries | map(.key + "=" + .value) | join(",")) + " " + (.ports[0].port | tostring)' \
+  "app.kubernetes.io/name=releve,app.kubernetes.io/instance=releve,app.kubernetes.io/component=session,releve.aimd54.github.io/profile=opus-claude 3128"
+expect "the proxy reaches cluster DNS" \
+  "$pp"' | .spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' "kube-system"
+expect "the proxy reaches TCP 443 outside private, CGNAT, link-local and loopback ranges, and nothing else" \
+  "$pp"' | .spec.egress[1] | .to[0].ipBlock.cidr + " " + (.to[0].ipBlock.except | join(",")) + " " + .ports[0].protocol + "/" + (.ports[0].port | tostring) + " " + ((.ports | length) | tostring)' \
+  "0.0.0.0/0 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,127.0.0.0/8 TCP/443 1"
+expect "the proxy has no other egress rule" "$pp"' | .spec.egress | length' "2"
+expect "the proxy's policy covers both directions" \
+  "$pp"' | .spec.policyTypes | join(",")' "Ingress,Egress"
 
 # Sessions (Task 4).
 
