@@ -31,6 +31,12 @@
   Go tests and the Markdown lint.
 - `make test-image-gate` builds the push gate's image and checks it.
   Docker is needed.
+- `make test-chart` renders the chart and checks it; it needs helm,
+  kubeconform and yq from `mise.toml`, and is part of `make check`.
+- `make test-chart-cluster` checks the chart on a kind cluster. Docker
+  and kind are needed.
+- `make test-image-proxy` builds the egress proxy and checks its
+  decisions. Docker and the internet are needed.
 
 ## Tests
 

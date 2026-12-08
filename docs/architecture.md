@@ -115,3 +115,34 @@ gets no status at session start; both wait for changes to gellee.
 | `RELEVE_OPENCODE_PORT` | `opencode serve`'s port on 127.0.0.1 | 4096 |
 | `RELEVE_GELLEE_DIR` | gellee's `bin`, `lib` and `skills` | `/opt/gellee`, set by the image |
 | `RELEVE_POLL` | Interval between checks while waiting | `1s` |
+
+## Chart
+
+`charts/releve` renders each profile in its values into an Agent
+Sandbox `SandboxTemplate` and a `SandboxWarmPool`, both named after the
+profile. A session pod has two containers:
+
+| Container | Runs | Mounts |
+| --- | --- | --- |
+| `session` | `session-init` and the agent, as user 1000 | the session volume as HOME (`/home/session`), the claim's annotations at `/etc/releve/annotations`, the profile's Secrets under `/run/releve/secrets/` |
+| `gate` | the push gate, a native sidecar, as user 65532 | the forge credential at `/etc/releve-gate/credential/token`, the same annotations file |
+
+Neither gets a service account token, and both run under the
+restricted Pod Security Standard. The template's network policy closes
+ingress and allows egress to cluster DNS, the forge, agentgateway for
+the profiles whose model goes through it, and the profile's own proxy
+on port 3128; the session's proxy variables point there, and `NO_PROXY`
+keeps the gate and cluster services off it.
+
+Each profile gets its own Smokescreen, `releve-proxy-<profile>`. The
+profile's allowlist is its ACL's default rule, with Anthropic's API and
+login hosts added for Claude Code. Its network policy admits that
+profile's session pods only and lets it reach cluster DNS and TCP 443
+outside private, CGNAT, link-local and loopback ranges, so plain HTTP
+and other ports stop at the proxy.
+
+The Role `releve-session-user` lets the people who run sessions create,
+read and delete claims, read pods, and exec and port-forward into them;
+it grants nothing on Secrets, templates or warm pools. A default-deny
+policy covers the rest of the namespace. The values are described in
+[charts/releve/README.md](../charts/releve/README.md).
