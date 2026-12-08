@@ -1,0 +1,9 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: v2
+name: releve
+description: Coding sessions on Agent Sandbox, one SandboxTemplate and warm pool per profile, each profile behind its own egress proxy.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["images", "forge", "author", "committer", "state", "memory", "dns", "storage", "proxy", "profiles"],
+  "properties": {
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session", "gate", "proxy"],
+      "properties": {
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "claudeCode": { "$ref": "#/definitions/imageOrEmpty" },
+            "opencode": { "$ref": "#/definitions/imageOrEmpty" }
+          }
+        },
+        "gate": { "$ref": "#/definitions/image" },
+        "proxy": { "$ref": "#/definitions/image" }
+      }
+    },
+    "forge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "user", "credentialSecret", "egress"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$" },
+        "user": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+        "credentialSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "key"],
+          "properties": {
+            "name": { "$ref": "#/definitions/dnsSubdomain" },
+            "key": { "type": "string", "pattern": "^[-._A-Za-z0-9]+$" }
+          }
+        },
+        "egress": { "type": "array", "minItems": 1, "items": { "type": "object" } }
+      }
+    },
+    "author": { "$ref": "#/definitions/identity" },
+    "committer": { "$ref": "#/definitions/identity" },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "branch"],
+      "properties": {
+        "repository": { "$ref": "#/definitions/repository" },
+        "branch": { "type": "string", "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*$" }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository"],
+      "properties": {
+        "repository": { "$ref": "#/definitions/repository" }
+      }
+    },
+    "dns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "podLabels"],
+      "properties": {
+        "namespace": { "$ref": "#/definitions/dnsLabel" },
+        "podLabels": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } }
+      }
+    },
+    "gatewayEgress": { "type": "array", "items": { "type": "object" } },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size"],
+      "properties": {
+        "className": { "type": "string" },
+        "size": { "$ref": "#/definitions/quantity" }
+      }
+    },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idleTimeout"],
+      "properties": {
+        "idleTimeout": { "type": "string", "pattern": "^[1-9][0-9]*(s|m|h)$" },
+        "resources": { "type": "object" }
+      }
+    },
+    "defaultDenyPolicy": { "type": "boolean" },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subjects": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9]([-a-z0-9]{0,48}[a-z0-9])?$" },
+      "additionalProperties": { "$ref": "#/definitions/profile" }
+    }
+  },
+  "definitions": {
+    "image": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$" },
+    "imageOrEmpty": { "anyOf": [{ "const": "" }, { "$ref": "#/definitions/image" }] },
+    "dnsLabel": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
+    "dnsSubdomain": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" },
+    "quantity": { "type": "string", "pattern": "^[0-9]+(Ki|Mi|Gi|Ti)$" },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "email"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[^<>\\r\\n]+$" },
+        "email": { "type": "string", "pattern": "^[^\\s<>@]+@[^\\s<>@]+$" }
+      }
+    },
+    "host": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model", "interface"],
+      "properties": {
+        "agent": { "enum": ["claude-code", "opencode"] },
+        "model": {
+          "oneOf": [
+            { "const": "direct" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["gateway", "name"],
+              "properties": {
+                "gateway": { "type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$" },
+                "name": { "type": "string", "pattern": "^\\S+$" },
+                "context": { "type": "integer", "minimum": 1 },
+                "output": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        },
+        "interface": { "enum": ["remote-control", "terminal", "opencode-web"] },
+        "image": { "$ref": "#/definitions/image" },
+        "egress": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/host" } },
+        "secrets": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/dnsSubdomain" } },
+        "resources": { "type": "object" },
+        "warm": { "type": "integer", "minimum": 0 },
+        "storageSize": { "$ref": "#/definitions/quantity" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "agent": { "const": "claude-code" } } },
+          "then": { "properties": { "model": { "const": "direct" }, "interface": { "enum": ["remote-control", "terminal"] } } }
+        },
+        {
+          "if": { "properties": { "agent": { "const": "opencode" } } },
+          "then": { "properties": { "model": { "type": "object" }, "interface": { "const": "opencode-web" } } }
+        }
+      ]
+    }
+  }
+}

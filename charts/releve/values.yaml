@@ -1,0 +1,100 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Images, each by digest: <repository>@sha256:<64 hex digits>.
+images:
+  # The session image of each agent. A profile's own image overrides it.
+  session:
+    claudeCode: ""
+    opencode: ""
+  # The push gate.
+  gate: ""
+  # The egress proxy, Smokescreen.
+  proxy: ""
+
+# The forge the push gate forwards to.
+forge:
+  # Base URL, https.
+  url: ""
+  # The account the credential belongs to.
+  user: ""
+  # The Secret holding the account's token, created by hand. Mounted
+  # into the push gate's container only.
+  credentialSecret:
+    name: releve-forge
+    key: token
+  # NetworkPolicy egress rules (to, ports) that reach the forge from a
+  # session pod.
+  egress: []
+
+# The user, author of the sessions' commits.
+author:
+  name: ""
+  email: ""
+
+# The forge account, committer of the sessions' commits.
+committer:
+  name: ""
+  email: ""
+
+# gellee's state repository, owner/name, and its branch.
+state:
+  repository: ""
+  branch: main
+
+# The memory store, owner/name.
+memory:
+  repository: ""
+
+# Cluster DNS: the only resolver sessions and proxies reach.
+dns:
+  namespace: kube-system
+  podLabels:
+    k8s-app: kube-dns
+
+# NetworkPolicy egress rules (to, ports) that reach agentgateway, given
+# to the profiles whose model goes through a gateway.
+gatewayEgress: []
+
+# The session volume, mounted as HOME: the workspace and the agent's
+# state. An empty className uses the cluster's default class.
+storage:
+  className: ""
+  size: 10Gi
+
+# The egress proxies, one per profile.
+proxy:
+  # How long a tunnel may stay silent in both directions.
+  idleTimeout: 5m
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# A NetworkPolicy that denies every pod of the namespace all traffic no
+# other policy allows.
+defaultDenyPolicy: true
+
+rbac:
+  # Subjects bound to the Role of the people who run sessions, e.g.
+  # - kind: Group
+  #   name: releve-users
+  #   apiGroup: rbac.authorization.k8s.io
+  subjects: []
+
+# Profiles, by name. Each one:
+#   agent: claude-code | opencode
+#   model: direct (Anthropic, claude-code only), or
+#          {gateway: <URL>, name: <model>, context: <tokens>, output: <tokens>}
+#          (opencode only; context and output are optional)
+#   interface: remote-control | terminal (claude-code), opencode-web (opencode)
+#   image: overrides images.session for this profile
+#   egress: host names the proxy allows beyond the agent's own; a leading
+#           "*." matches subdomains; IP literals and ports are refused
+#   secrets: Secret names mounted into the session container
+#   resources: the session container's requests and limits
+#   warm: warm pods kept ready (default 1; 0 cold-starts every claim)
+#   storageSize: overrides storage.size
+profiles: {}

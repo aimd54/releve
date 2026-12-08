@@ -1,0 +1,75 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values every chart check renders with. The digests are placeholders.
+
+images:
+  session:
+    claudeCode: registry.internal/releve-session@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    opencode: registry.internal/releve-session@sha256:2222222222222222222222222222222222222222222222222222222222222222
+  gate: registry.internal/releve-gate@sha256:3333333333333333333333333333333333333333333333333333333333333333
+  proxy: registry.internal/releve-proxy@sha256:4444444444444444444444444444444444444444444444444444444444444444
+
+forge:
+  url: https://forge.internal
+  user: releve-agent
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - protocol: TCP
+          port: 443
+
+author:
+  name: Ada Example
+  email: ada@example.invalid
+committer:
+  name: releve-agent
+  email: releve-agent@example.invalid
+
+state:
+  repository: team/state
+memory:
+  repository: team/memories
+
+gatewayEgress:
+  - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: llm-gateway
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: agentgateway
+    ports:
+      - protocol: TCP
+        port: 8080
+
+rbac:
+  subjects:
+    - kind: Group
+      name: releve-users
+      apiGroup: rbac.authorization.k8s.io
+
+profiles:
+  opus-claude:
+    agent: claude-code
+    model: direct
+    interface: remote-control
+    egress: [proxy.golang.org, sum.golang.org]
+  qwen-opencode:
+    agent: opencode
+    model:
+      gateway: http://agentgateway.llm-gateway.svc:8080
+      name: local/qwen4-35b
+      context: 1000000
+    interface: opencode-web
+    egress: [proxy.golang.org, sum.golang.org]
+    secrets: [qwen-extra]
+    warm: 0
+    storageSize: 20Gi
+  probe:
+    agent: claude-code
+    model: direct
+    interface: terminal
+    egress: [localtest.me, "*.nip.io", api.anthropic.com]

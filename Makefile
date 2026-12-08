@@ -38,6 +38,10 @@ tidy-check: ## Fail if go.mod or go.sum are not tidy
 test: ## Run the Go tests with the race detector
 	go test -race -timeout 10m ./...
 
+.PHONY: test-chart
+test-chart: ## Render the chart and check it: lint, kubeconform, rendered fields, refused values
+	hack/test-chart.sh
+
 GATE_IMAGE ?= releve-gate:dev
 
 .PHONY: image-gate
@@ -66,4 +70,4 @@ test-session-init: ## Run session-init's bats tests in the session image's test 
 	docker run --rm $(SESSION_IMAGE):test-$(SESSION_TAG)
 
 .PHONY: check
-check: fmt-check vet lint tidy-check test lint-docs ## Every local gate; CI runs the same
+check: fmt-check vet lint tidy-check test test-chart lint-docs ## Every local gate; CI runs the same
