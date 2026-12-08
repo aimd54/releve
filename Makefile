@@ -38,5 +38,15 @@ tidy-check: ## Fail if go.mod or go.sum are not tidy
 test: ## Run the Go tests with the race detector
 	go test -race -timeout 10m ./...
 
+GATE_IMAGE ?= releve-gate:dev
+
+.PHONY: image-gate
+image-gate: ## Build the push gate's image
+	docker build -f images/gate/Dockerfile -t $(GATE_IMAGE) .
+
+.PHONY: test-image-gate
+test-image-gate: image-gate ## Build the push gate's image and check it
+	hack/test-gate-image.sh $(GATE_IMAGE)
+
 .PHONY: check
 check: fmt-check vet lint tidy-check test lint-docs ## Every local gate; CI runs the same
