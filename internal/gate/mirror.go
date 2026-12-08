@@ -52,7 +52,6 @@ func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	up := m.cfg.UpstreamURL(repo)
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		if err := m.create(ctx, dir, up, auth); err != nil {
-			_ = os.RemoveAll(dir)
 			return err
 		}
 	} else if err != nil {
@@ -63,23 +62,30 @@ func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	return err
 }
 
-// create makes a bare mirror that serves pushes and partial clones,
-// runs the gate's hooks, and points HEAD where the forge's does. The
-// forge's URL is kept under no remote: a push forwarded from the
-// quarantine must not update a local ref.
+// create builds a bare mirror that serves pushes and partial clones,
+// runs the gate's hooks, and points HEAD where the forge's does, in a
+// sibling directory that it renames to dir once complete. The forge's
+// URL is kept under no remote: a push forwarded from the quarantine must
+// not update a local ref.
 func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) error {
-	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
+	parent := filepath.Dir(dir)
+	if err := os.MkdirAll(parent, 0o750); err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
+	tmp, err := os.MkdirTemp(parent, ".creating-")
+	if err != nil {
+		return fmt.Errorf("gate: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
 	for _, args := range [][]string{
-		{"init", "--quiet", "--bare", dir},
-		{"-C", dir, "config", "http.receivepack", "true"},
-		{"-C", dir, "config", "uploadpack.allowFilter", "true"},
-		{"-C", dir, "config", "core.hooksPath", m.cfg.HooksDir},
-		{"-C", dir, "config", "receive.fsckObjects", "true"},
-		{"-C", dir, "config", "receive.fsck.hasDot", "error"},
-		{"-C", dir, "config", "receive.fsck.hasDotdot", "error"},
-		{"-C", dir, "config", "receive.fsck.hasDotgit", "error"},
+		{"init", "--quiet", "--bare", tmp},
+		{"-C", tmp, "config", "core.hooksPath", m.cfg.HooksDir},
+		{"-C", tmp, "config", "http.receivepack", "true"},
+		{"-C", tmp, "config", "uploadpack.allowFilter", "true"},
+		{"-C", tmp, "config", "receive.fsckObjects", "true"},
+		{"-C", tmp, "config", "receive.fsck.hasDot", "error"},
+		{"-C", tmp, "config", "receive.fsck.hasDotdot", "error"},
+		{"-C", tmp, "config", "receive.fsck.hasDotgit", "error"},
 	} {
 		if _, err := runGit(ctx, "", nil, args...); err != nil {
 			return err
@@ -90,9 +96,12 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 		return err
 	}
 	if target := symrefHead(out); target != "" {
-		if _, err := runGit(ctx, dir, nil, "symbolic-ref", "HEAD", target); err != nil {
+		if _, err := runGit(ctx, tmp, nil, "symbolic-ref", "HEAD", target); err != nil {
 			return err
 		}
+	}
+	if err := os.Rename(tmp, dir); err != nil {
+		return fmt.Errorf("gate: %w", err)
 	}
 	return nil
 }
