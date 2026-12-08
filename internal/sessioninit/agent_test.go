@@ -1,0 +1,54 @@
+// Copyright The releve Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package sessioninit
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/aimd54/releve/internal/session"
+)
+
+func TestCommand(t *testing.T) {
+	s := session.Session{Name: "s1"}
+	rc := Config{Agent: AgentClaude, Interface: InterfaceRemoteControl}
+	term := Config{Agent: AgentClaude, Interface: InterfaceTerminal}
+	oc := Config{Agent: AgentOpencode, Interface: InterfaceOpencodeWeb, OpencodePort: 4096}
+	for _, c := range []struct {
+		name   string
+		c      Config
+		resume bool
+		want   string
+	}{
+		{"claude with remote control", rc, false, "claude --remote-control s1"},
+		{"claude with remote control, resumed", rc, true, "claude --continue --remote-control s1"},
+		{"claude in the terminal", term, false, "claude"},
+		{"claude in the terminal, resumed", term, true, "claude --continue"},
+		{"opencode", oc, true, "opencode serve --hostname 127.0.0.1 --port 4096"},
+	} {
+		if got := strings.Join(Command(c.c, s, c.resume), " "); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestEnv(t *testing.T) {
+	claude := Config{Home: "/home/session", Agent: AgentClaude, StateRepo: "team/state"}
+	switches := []string{"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "DISABLE_AUTOUPDATER=1", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
+	gellee := []string{"GELLEE_STATE=/home/session/state", "GELLEE_PROJECTS_ROOT=/home/session/projects"}
+	if got := Env(claude, ""); !slices.Equal(got, append(append([]string{}, gellee...), switches...)) {
+		t.Errorf("claude: %v", got)
+	}
+	noState := claude
+	noState.StateRepo = ""
+	if got := Env(noState, ""); !slices.Equal(got, switches) {
+		t.Errorf("claude without state: %v", got)
+	}
+	oc := Config{Home: "/home/session", Agent: AgentOpencode}
+	want := []string{"OPENCODE_PASSWORD" + "=pw", "OPENCODE_DISABLE_MODELS_FETCH=1", "OPENCODE_DISABLE_AUTOUPDATE=1"}
+	if got := Env(oc, "pw"); !slices.Equal(got, want) {
+		t.Errorf("opencode: %v", got)
+	}
+}
