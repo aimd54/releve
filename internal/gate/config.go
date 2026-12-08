@@ -79,6 +79,11 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if u.User != nil {
 		return Config{}, errors.New("gate: GATE_FORGE_URL must not hold credentials; use GATE_TOKEN_FILE")
 	}
+	if c.TokenFile != "" && u.Scheme != "https" {
+		if ip := net.ParseIP(u.Hostname()); ip == nil || !ip.IsLoopback() {
+			return Config{}, errors.New("gate: GATE_FORGE_URL must use https when GATE_TOKEN_FILE is set")
+		}
+	}
 	host, _, err := net.SplitHostPort(c.Listen)
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
 		return Config{}, fmt.Errorf("gate: GATE_LISTEN must be a loopback address, got %q", c.Listen)

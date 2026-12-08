@@ -110,3 +110,29 @@ func TestMirrorDirAndUpstreamURL(t *testing.T) {
 		t.Errorf("UpstreamURL = %q", got)
 	}
 }
+
+func TestConfigFromEnvForgeScheme(t *testing.T) {
+	cases := []struct {
+		name string
+		over map[string]string
+		ok   bool
+	}{
+		{"http forge with a token", map[string]string{"GATE_FORGE_URL": "http://forge.internal"}, false},
+		{"http forge on an address with a token", map[string]string{"GATE_FORGE_URL": "http://10.1.2.3:3000"}, false},
+		{"http forge on loopback with a token", map[string]string{"GATE_FORGE_URL": "http://127.0.0.1:3000"}, true},
+		{"http forge on IPv6 loopback with a token", map[string]string{"GATE_FORGE_URL": "http://[::1]:3000"}, true},
+		{"http forge with no token", map[string]string{"GATE_FORGE_URL": "http://forge.internal", "GATE_TOKEN_FILE": ""}, true},
+		{"https forge with a token", map[string]string{"GATE_FORGE_URL": "https://forge.internal"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := gate.ConfigFromEnv(getenv(tc.over))
+			if tc.ok && err != nil {
+				t.Fatalf("err = %v, want none", err)
+			}
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "GATE_FORGE_URL must use https")) {
+				t.Fatalf("err = %v, want one containing %q", err, "GATE_FORGE_URL must use https")
+			}
+		})
+	}
+}
