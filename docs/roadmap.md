@@ -5,7 +5,7 @@
 | Part | State |
 | --- | --- |
 | Push gate | built and tested |
-| Session image and `session-init` | not started |
+| Session image and `session-init` | built and tested; opencode's status at session start and the memory store wait for gellee |
 | Chart and egress proxy | not started |
 | Command-line tool | not started |
 | End to end on kind, with the security checks | not started |
@@ -28,6 +28,10 @@
 - Orchestration by Opus over several sessions.
 - An authenticated route to `opencode serve` for a mobile client; an
   interface of releve's own if dispatch or other agents need one.
+- The session image pre-installs the toolchain versions the profiles
+  expect, so a warm pod has them before `mise install`.
+- An opencode profile reached through `attach` alone (interface
+  `terminal`).
 - A login for Claude sessions started without a person that keeps
   Remote Control.
 - gellee: opencode usage in the collector, sessions on the Workers page.

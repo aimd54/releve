@@ -61,3 +61,52 @@ mirror's refs move only when the forge accepted.
 
 Deletions are refused everywhere, and any other repository gets HTTP
 403.
+
+## Session start
+
+`session-init` is the session container's entrypoint, under tini. On
+every start of the pod it:
+
+1. waits until the pod's annotations name the session;
+2. writes the global git configuration on the session volume: the user
+   as author, the forge account as committer, no signing, a
+   `commit-msg` hook that gives each commit the author's sign-off once
+   and drops one by the committer, and the forge's URLs rewritten to
+   the push gate;
+3. makes a partial clone of the session's branch through the gate under
+   `~/projects/<project>`, or keeps the workspace a previous start left;
+   a branch the forge does not have starts from the default branch;
+4. when the profile names a state repository, clones gellee's state
+   repository, or brings it up to date, and links the project's private
+   files into the workspace;
+5. sets up the agent: for Claude Code, the first-run state and, with a
+   state repository, gellee's hooks and its `/handoff` skill; for
+   opencode, its configuration, with the model gateway as its only
+   provider, the same skill, and a server password generated once, in
+   `~/.config/releve/opencode-password`;
+6. runs `mise install` when the project has a `mise.toml`;
+7. for Claude Code, waits for a login, then continues the workspace's
+   last conversation if there is one;
+8. starts the agent in the tmux session `releve`, and exits with an
+   error when that session ends, so that the pod restarts it.
+
+On SIGTERM or SIGINT it stops tmux and exits 0.
+
+The memory store is not read or written in a session yet, and opencode
+gets no status at session start; both wait for changes to gellee.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `RELEVE_ANNOTATIONS` | The pod's downward API annotations file | required |
+| `RELEVE_AGENT` | `claude-code` or `opencode` | required |
+| `RELEVE_INTERFACE` | `remote-control` or `terminal` for Claude Code, `opencode-web` for opencode | required |
+| `RELEVE_FORGE_URL` | The forge's base URL | required |
+| `RELEVE_GATE_URL` | The push gate's base URL | `http://127.0.0.1:8099` |
+| `RELEVE_STATE_REPO`, `RELEVE_STATE_BRANCH` | gellee's state repository, `owner/name`, and its branch | none, `main` |
+| `RELEVE_AUTHOR_NAME`, `RELEVE_AUTHOR_EMAIL` | The author of the session's commits | required |
+| `RELEVE_COMMITTER_NAME`, `RELEVE_COMMITTER_EMAIL` | Their committer, the forge account | required |
+| `RELEVE_MODEL_GATEWAY`, `RELEVE_MODEL_NAME` | opencode: the OpenAI-compatible base URL and the model's id there | required for opencode |
+| `RELEVE_MODEL_CONTEXT`, `RELEVE_MODEL_OUTPUT` | opencode: the model's limits, in tokens | 131072, 16384 |
+| `RELEVE_OPENCODE_PORT` | `opencode serve`'s port on 127.0.0.1 | 4096 |
+| `RELEVE_GELLEE_DIR` | gellee's `bin`, `lib` and `skills` | `/opt/gellee`, set by the image |
+| `RELEVE_POLL` | Interval between checks while waiting | `1s` |
