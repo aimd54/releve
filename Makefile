@@ -42,6 +42,10 @@ test: ## Run the Go tests with the race detector
 test-chart: ## Render the chart and check it: lint, kubeconform, rendered fields, refused values
 	hack/test-chart.sh
 
+.PHONY: test-chart-cluster
+test-chart-cluster: ## Check the chart on kind: strict server-side dry run, restricted Pod Security admission
+	hack/test-chart-cluster.sh
+
 GATE_IMAGE ?= releve-gate:dev
 
 .PHONY: image-gate

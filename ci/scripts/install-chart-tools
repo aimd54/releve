@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Installs the chart's tools, the releases mise.toml pins, each checked
+# against its published digest, into ~/.local/bin, and puts that
+# directory first on the path of the steps that follow. linux/amd64 only.
+set -euo pipefail
+
+if [ "$(uname -m)" != x86_64 ]; then
+  echo "the chart's tools are pinned for x86_64 only" >&2
+  exit 1
+fi
+
+dir="$HOME/.local/bin"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$dir"
+
+# fetch URL SHA256 FILE: download URL to $tmp/FILE and check its digest.
+fetch() {
+  curl -fsSL -o "$tmp/$3" "$1"
+  echo "$2  $tmp/$3" | sha256sum -c -
+}
+
+fetch https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz \
+  6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656 helm.tar.gz
+tar -xzf "$tmp/helm.tar.gz" -C "$tmp" linux-amd64/helm
+install -m 0755 "$tmp/linux-amd64/helm" "$dir/helm"
+
+fetch https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+  9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883 kubeconform.tar.gz
+tar -xzf "$tmp/kubeconform.tar.gz" -C "$tmp" kubeconform
+install -m 0755 "$tmp/kubeconform" "$dir/kubeconform"
+
+fetch https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_amd64 \
+  129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973 yq
+install -m 0755 "$tmp/yq" "$dir/yq"
+
+fetch https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 \
+  aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d kind
+install -m 0755 "$tmp/kind" "$dir/kind"
+
+fetch https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl \
+  9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c kubectl
+install -m 0755 "$tmp/kubectl" "$dir/kubectl"
+
+"$dir/helm" version --short
+"$dir/kubeconform" -v
+"$dir/yq" --version
+"$dir/kind" version
+"$dir/kubectl" version --client
+
+if [ -n "${GITHUB_PATH:-}" ]; then
+  echo "$dir" >> "$GITHUB_PATH"
+fi
