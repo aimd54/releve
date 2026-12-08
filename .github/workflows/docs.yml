@@ -1,0 +1,39 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Markdown linting, split out from the CI workflow so that documentation
+# changes do not drag the Go build and tests along with them.
+# It runs for every change rather than only for the ones that touch markdown:
+# the lint takes seconds, and a check that reports every time is one a branch
+# rule can require, where a path-filtered one would leave code-only changes
+# waiting on a verdict that never arrives.
+
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Default to no permissions; the job requests exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-docs:
+    name: Lint docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # v25.0.0 bundles markdownlint-cli2 0.24.0, the version mise.toml pins.
+      - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
+        with:
+          globs: "**/*.md"
