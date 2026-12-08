@@ -15,21 +15,24 @@ import (
 	"github.com/aimd54/releve/internal/session"
 )
 
-// commitMsgHook gives a commit message the configured author's sign-off,
-// once, and drops one by the committer, which git commit -s adds.
+// commitMsgHook drops the committer's sign-off, which git commit -s adds,
+// and signs off once as the configured author, on that author's commits only.
 const commitMsgHook = `#!/bin/sh
-# Written by session-init: the author's sign-off, once; none by the committer.
+# Written by session-init: the configured author's sign-off, once, on that
+# author's commits only; none by the committer.
 author=$(git var GIT_AUTHOR_IDENT) || exit 1
 committer=$(git var GIT_COMMITTER_IDENT) || exit 1
 author="${author%%>*}>"
 committer="${committer%%>*}>"
-if [ "$committer" != "$author" ]; then
+configured="$(git config author.name) <$(git config author.email)>"
+if [ "$committer" != "$configured" ]; then
   grep -vxF "Signed-off-by: $committer" "$1" > "$1.tmp"
   [ $? -le 1 ] || exit 1
   mv -f "$1.tmp" "$1" || exit 1
 fi
+[ "$author" = "$configured" ] || exit 0
 exec git interpret-trailers --in-place --if-exists addIfDifferent \
-  --trailer "Signed-off-by: $author" "$1"
+  --trailer "Signed-off-by: $configured" "$1"
 `
 
 // gitEnv is the process environment without GIT_ variables, so git reads
