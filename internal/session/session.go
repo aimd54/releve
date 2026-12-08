@@ -107,8 +107,8 @@ func FromAnnotations(a map[string]string) (Session, error) {
 	if !nameRe.MatchString(s.Name) {
 		return Session{}, fmt.Errorf("session: invalid session name %q", s.Name)
 	}
-	if !validPath(s.Project) {
-		return Session{}, fmt.Errorf("session: invalid project %q", s.Project)
+	if !validPath(s.Project) || strings.Count(s.Project, "/") != 1 {
+		return Session{}, fmt.Errorf("session: invalid project %q: want group/name", s.Project)
 	}
 	return s, nil
 }

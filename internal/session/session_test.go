@@ -92,6 +92,8 @@ func TestFromAnnotationsRefusesInvalidValues(t *testing.T) {
 		{session.KeyProject, "../other"},
 		{session.KeyProject, "group/"},
 		{session.KeyProject, "group/a b"},
+		{session.KeyProject, "group"},
+		{session.KeyProject, "g/n/sub"},
 	}
 	for _, c := range cases {
 		a := valid()
