@@ -1,0 +1,40 @@
+# Roadmap
+
+## First version
+
+| Part | State |
+| --- | --- |
+| Push gate | built and tested |
+| Session image and `session-init` | not started |
+| Chart and egress proxy | not started |
+| Command-line tool | not started |
+| End to end on kind, with the security checks | not started |
+| Signed releases | not started |
+
+## After the first version
+
+- Builder profiles, each session with a BuildKit of its own in a
+  builder namespace, created with the claim and deleted at `stop`:
+  denied by default with the session's egress, no network for `RUN`
+  steps unless the profile allows it, no cache shared between
+  sessions, a client certificate per session. A shared builder runs
+  build steps outside the session's network policy and lets sessions
+  reach each other through its cache.
+- Profiles: running containers (sysbox or Kata), virtual machines and
+  KVM (a VM provider, or Kata with nested virtualization), cluster work
+  (credentials and network access to the cluster).
+- Providers: Docker and virtual machines.
+- Dispatch: an A2A endpoint, and a status field naming the next profile.
+- Orchestration by Opus over several sessions.
+- An authenticated route to `opencode serve` for a mobile client; an
+  interface of releve's own if dispatch or other agents need one.
+- A login for Claude sessions started without a person that keeps
+  Remote Control.
+- gellee: opencode usage in the collector, sessions on the Workers page.
+- Pause and resume, expiry of idle sessions (Agent Sandbox's
+  `shutdownTime`), pushing built images.
+- One forge account per profile, once sessions run unattended or
+  third-party models join; with dispatch's service, per-session tokens
+  minted outside the pod, so the push gate holds no long-lived key.
+- Upstream: an opencode harness for kagent once opencode on Qwen is
+  known to work; contributions to Agent Sandbox as needs appear.
