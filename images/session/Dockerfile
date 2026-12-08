@@ -1,0 +1,59 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The session image: a base with git, tmux, mise, gellee and
+# session-init, and one target per agent. linux/amd64 only.
+
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd/ cmd/
+COPY internal/ internal/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/session-init ./cmd/session-init
+
+# gellee v0.3.0, by commit; its binary embeds the dashboard's build.
+FROM node:26.12.1-bookworm-slim@sha256:88e480776c6149ff1d098cd304f44bf18057fb5d284a3329b78162d29821e28c AS gellee-web
+ADD https://github.com/aimd54/gellee.git#608eae6314a662b2fc6990446ac7120b43ed41b2 /src
+WORKDIR /src/web
+RUN npm ci && npm run build
+
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS gellee
+COPY --from=gellee-web /src /src
+WORKDIR /src
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/gellee ./cmd/gellee
+
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS agents
+ADD --checksum=sha256:707ad7e061a871d06bb8bc6ef2d0b8ea9b75402b106bfc31fae0b3e0806740e9 \
+  https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.337.tgz /tmp/claude.tgz
+ADD --checksum=sha256:51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff \
+  https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz /tmp/opencode.tgz
+RUN mkdir -p /out \
+ && tar -xzf /tmp/claude.tgz -C /out --strip-components=1 package/claude \
+ && tar -xzf /tmp/opencode.tgz -C /out opencode
+
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends bsdextrautils ca-certificates git jq tini tmux \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --user-group --create-home --home-dir /home/session --shell /bin/bash session
+ADD --chmod=0755 --checksum=sha256:144e9d71401f86e975375a1b466e8ee419f2e0c3f7a5d5d217e436545e1cc624 \
+  https://github.com/jdx/mise/releases/download/v2026.12.5/mise-v2026.12.5-linux-x64 /usr/local/bin/mise
+COPY --from=gellee-web /src/bin/ /opt/gellee/bin/
+COPY --from=gellee-web /src/lib/ /opt/gellee/lib/
+COPY --from=gellee-web /src/skills/ /opt/gellee/skills/
+COPY --from=gellee /out/gellee /opt/gellee/bin/gellee
+COPY --from=build /out/session-init /usr/local/bin/session-init
+ENV HOME=/home/session \
+    LANG=C.UTF-8 \
+    PATH=/opt/gellee/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    RELEVE_GELLEE_DIR=/opt/gellee
+USER 1000:1000
+WORKDIR /home/session
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/session-init"]
+
+FROM base AS claude-code
+COPY --from=agents /out/claude /usr/local/bin/claude
+ENV DISABLE_UPDATES=1 DISABLE_INSTALLATION_CHECKS=1
+
+FROM base AS opencode
+COPY --from=agents /out/opencode /usr/local/bin/opencode

@@ -48,5 +48,17 @@ image-gate: ## Build the push gate's image
 test-image-gate: image-gate ## Build the push gate's image and check it
 	hack/test-gate-image.sh $(GATE_IMAGE)
 
+SESSION_IMAGE ?= releve-session
+SESSION_TAG ?= dev
+
+.PHONY: image-session
+image-session: ## Build the session images, one per agent
+	docker build -f images/session/Dockerfile --target claude-code -t $(SESSION_IMAGE):claude-code-$(SESSION_TAG) .
+	docker build -f images/session/Dockerfile --target opencode -t $(SESSION_IMAGE):opencode-$(SESSION_TAG) .
+
+.PHONY: test-image-session
+test-image-session: image-session ## Build the session images and check them
+	hack/test-session-image.sh $(SESSION_IMAGE):claude-code-$(SESSION_TAG) $(SESSION_IMAGE):opencode-$(SESSION_TAG)
+
 .PHONY: check
 check: fmt-check vet lint tidy-check test lint-docs ## Every local gate; CI runs the same
