@@ -1,0 +1,53 @@
+{{- /*
+Copyright The releve Authors
+SPDX-License-Identifier: Apache-2.0
+
+What the people who run sessions may do in the namespace: claims, and
+exec and port-forward into session pods. No Secrets, and no templates or
+warm pools, so a claim can name only a profile this chart rendered.
+*/ -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: releve-session-user
+  labels:
+    {{- include "releve.labels" . | nindent 4 }}
+rules:
+  - apiGroups:
+      - extensions.agents.x-k8s.io
+    resources:
+      - sandboxclaims
+    verbs:
+      - create
+      - get
+      - list
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+  - apiGroups:
+      - ""
+    resources:
+      - pods/exec
+      - pods/portforward
+    verbs:
+      - create
+{{- with .Values.rbac.subjects }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: releve-session-user
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: releve-session-user
+subjects:
+  {{- toYaml . | nindent 2 }}
+{{- end }}

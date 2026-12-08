@@ -253,6 +253,23 @@ refuse "a profile with no image for its agent" "profile opus-claude: no session 
   'images.session={"claudeCode":""}'
 
 # RBAC and the namespace (Task 5).
+role='select(.kind == "Role" and .metadata.name == "releve-session-user")'
+expect "session users create, read and delete claims" \
+  "$role"' | .rules[] | select((.resources | join(",")) == "sandboxclaims") | .apiGroups[0] + " " + (.verbs | join(","))' \
+  "extensions.agents.x-k8s.io create,get,list,delete"
+expect "session users read pods" \
+  "$role"' | .rules[] | select((.resources | join(",")) == "pods") | .verbs | join(",")' "get,list"
+expect "session users exec and port-forward" \
+  "$role"' | .rules[] | select((.resources | join(",")) == "pods/exec,pods/portforward") | .verbs | join(",")' "create"
+expect "the Role has exactly these three rules" "$role"' | .rules | length' "3"
+expect "the Role grants nothing on Secrets, templates or pools" \
+  "$role"' | .metadata.name + " " + ([.rules[].resources[] | select(test("secret|template|warmpool"))] | length | tostring)' "releve-session-user 0"
+expect "the Role is bound to the configured subjects" \
+  'select(.kind == "RoleBinding" and .metadata.name == "releve-session-user") | .roleRef.name + " " + .subjects[0].kind + "/" + .subjects[0].name' \
+  "releve-session-user Group/releve-users"
+expect "the namespace denies by default, both ways" \
+  'select(.kind == "NetworkPolicy" and .metadata.name == "releve-default-deny") | ((.spec.podSelector | length) | tostring) + " " + (.spec.policyTypes | join(",")) + " " + (((.spec.ingress // []) + (.spec.egress // []) | length) | tostring)' \
+  "0 Ingress,Egress 0"
 
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"
