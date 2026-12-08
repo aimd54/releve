@@ -36,5 +36,12 @@
 - One forge account per profile, once sessions run unattended or
   third-party models join; with dispatch's service, per-session tokens
   minted outside the pod, so the push gate holds no long-lived key.
+- Push gate hardening: one environment for the hook and the server;
+  the forge credential kept out of git children's environment; a
+  timeout on the forward; a mirror that fails to update after the forge
+  accepted a push; fsck settings applied to mirrors created before they
+  existed; refusing `.git` spellings that only some platforms fold
+  (`git~1`, `.git.`) in the gate's own path rule as well as through
+  fsck.
 - Upstream: an opencode harness for kagent once opencode on Qwen is
   known to work; contributions to Agent Sandbox as needs appear.
