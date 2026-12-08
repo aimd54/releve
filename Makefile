@@ -69,5 +69,15 @@ test-session-init: ## Run session-init's bats tests in the session image's test 
 	docker build -f images/session/Dockerfile --target test -t $(SESSION_IMAGE):test-$(SESSION_TAG) .
 	docker run --rm $(SESSION_IMAGE):test-$(SESSION_TAG)
 
+PROXY_IMAGE ?= releve-proxy:dev
+
+.PHONY: image-proxy
+image-proxy: ## Build the egress proxy's image, Smokescreen from its tag
+	docker build -f images/proxy/Dockerfile -t $(PROXY_IMAGE) images/proxy
+
+.PHONY: test-image-proxy
+test-image-proxy: image-proxy ## Build the egress proxy's image and check its decisions
+	hack/test-proxy-image.sh $(PROXY_IMAGE)
+
 .PHONY: check
 check: fmt-check vet lint tidy-check test test-chart lint-docs ## Every local gate; CI runs the same
