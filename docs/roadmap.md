@@ -42,6 +42,7 @@
   accepted a push; fsck settings applied to mirrors created before they
   existed; refusing `.git` spellings that only some platforms fold
   (`git~1`, `.git.`) in the gate's own path rule as well as through
-  fsck.
+  fsck. Not measured yet: a mirror's first fetch and disk use on a large
+  repository, and two concurrent pushes to one mirror.
 - Upstream: an opencode harness for kagent once opencode on Qwen is
   known to work; contributions to Agent Sandbox as needs appear.
