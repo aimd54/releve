@@ -1,0 +1,231 @@
+{{- /*
+Copyright The releve Authors
+SPDX-License-Identifier: Apache-2.0
+
+Per profile, the SandboxTemplate a session pod is made from and the warm
+pool claims name. The template's networkPolicy replaces the policy Agent
+Sandbox would create: cluster DNS, the forge, agentgateway for gateway
+profiles, and the profile's own proxy. The push gate is a native sidecar
+holding the forge credential; the session container never mounts it.
+*/ -}}
+{{- $defaultResources := dict "requests" (dict "cpu" "500m" "memory" "1Gi") "limits" (dict "memory" "4Gi") }}
+{{- range $name, $p := .Values.profiles }}
+{{- $proxyURL := printf "http://%s.%s.svc:3128" (include "releve.proxyName" $name) $.Release.Namespace }}
+{{- $noProxy := "127.0.0.1,localhost,.svc,.cluster.local" }}
+{{- $gateway := kindIs "map" $p.model }}
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    releve.aimd54.github.io/profile: {{ $name }}
+  annotations:
+    releve.aimd54.github.io/agent: {{ $p.agent }}
+    releve.aimd54.github.io/interface: {{ $p.interface }}
+spec:
+  envVarsInjectionPolicy: Disallowed
+  volumeClaimTemplatesPolicy: Disallowed
+  failedPodPolicy: Recreate
+  networkPolicyManagement: Managed
+  service: false
+  networkPolicy:
+    ingress: []
+    egress:
+      {{- include "releve.dnsEgress" $ | nindent 6 }}
+      {{- toYaml $.Values.forge.egress | nindent 6 }}
+      {{- if $gateway }}
+      {{- with $.Values.gatewayEgress }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+      {{- end }}
+      - to:
+          - podSelector:
+              matchLabels:
+                {{- include "releve.selector" (dict "root" $ "profile" $name "component" "proxy") | nindent 16 }}
+        ports:
+          - protocol: TCP
+            port: 3128
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with $.Values.storage.className }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $p.storageSize | default $.Values.storage.size }}
+  podTemplate:
+    metadata:
+      labels:
+        {{- include "releve.selector" (dict "root" $ "profile" $name "component" "session") | nindent 8 }}
+      annotations:
+        releve.aimd54.github.io/agent: {{ $p.agent }}
+        releve.aimd54.github.io/interface: {{ $p.interface }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Always
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: gate
+          image: {{ $.Values.images.gate }}
+          restartPolicy: Always
+          env:
+            - name: GATE_ANNOTATIONS
+              value: /etc/releve/annotations
+            - name: GATE_ROOT
+              value: /var/lib/releve-gate/mirrors
+            - name: GATE_HOOKS_DIR
+              value: /var/lib/releve-gate/hooks
+            - name: GATE_FORGE_URL
+              value: {{ $.Values.forge.url | quote }}
+            - name: GATE_FORGE_USER
+              value: {{ $.Values.forge.user | quote }}
+            - name: GATE_TOKEN_FILE
+              value: /etc/releve-gate/credential/token
+            - name: GATE_STATE_REPO
+              value: {{ $.Values.state.repository | quote }}
+            - name: GATE_STATE_BRANCH
+              value: {{ $.Values.state.branch | quote }}
+            - name: GATE_MEMORY_REPO
+              value: {{ $.Values.memory.repository | quote }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: podinfo
+              mountPath: /etc/releve
+              readOnly: true
+            - name: gate-data
+              mountPath: /var/lib/releve-gate
+            - name: gate-tmp
+              mountPath: /tmp
+            - name: forge-credential
+              mountPath: /etc/releve-gate/credential
+              readOnly: true
+      containers:
+        - name: session
+          image: {{ include "releve.sessionImage" (dict "root" $ "name" $name "profile" $p) }}
+          env:
+            - name: RELEVE_ANNOTATIONS
+              value: /etc/releve/annotations
+            - name: RELEVE_AGENT
+              value: {{ $p.agent }}
+            - name: RELEVE_INTERFACE
+              value: {{ $p.interface }}
+            - name: RELEVE_FORGE_URL
+              value: {{ $.Values.forge.url | quote }}
+            - name: RELEVE_STATE_REPO
+              value: {{ $.Values.state.repository | quote }}
+            - name: RELEVE_STATE_BRANCH
+              value: {{ $.Values.state.branch | quote }}
+            - name: RELEVE_AUTHOR_NAME
+              value: {{ $.Values.author.name | quote }}
+            - name: RELEVE_AUTHOR_EMAIL
+              value: {{ $.Values.author.email | quote }}
+            - name: RELEVE_COMMITTER_NAME
+              value: {{ $.Values.committer.name | quote }}
+            - name: RELEVE_COMMITTER_EMAIL
+              value: {{ $.Values.committer.email | quote }}
+            {{- if $gateway }}
+            - name: RELEVE_MODEL_GATEWAY
+              value: {{ $p.model.gateway | quote }}
+            - name: RELEVE_MODEL_NAME
+              value: {{ $p.model.name | quote }}
+            {{- with $p.model.context }}
+            - name: RELEVE_MODEL_CONTEXT
+              value: {{ . | int64 | toString | quote }}
+            {{- end }}
+            {{- with $p.model.output }}
+            - name: RELEVE_MODEL_OUTPUT
+              value: {{ . | int64 | toString | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range $v := list "HTTPS_PROXY" "https_proxy" "HTTP_PROXY" "http_proxy" }}
+            - name: {{ $v }}
+              value: {{ $proxyURL | quote }}
+            {{- end }}
+            {{- range $v := list "NO_PROXY" "no_proxy" }}
+            - name: {{ $v }}
+              value: {{ $noProxy | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml ($p.resources | default $defaultResources) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: home
+              mountPath: /home/session
+            - name: podinfo
+              mountPath: /etc/releve
+              readOnly: true
+            {{- range $i, $s := $p.secrets }}
+            - name: secret-{{ $i }}
+              mountPath: /run/releve/secrets/{{ $s }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: podinfo
+          downwardAPI:
+            items:
+              - path: annotations
+                fieldRef:
+                  fieldPath: metadata.annotations
+        - name: gate-data
+          emptyDir: {}
+        - name: gate-tmp
+          emptyDir: {}
+        - name: forge-credential
+          secret:
+            secretName: {{ $.Values.forge.credentialSecret.name }}
+            defaultMode: 288
+            items:
+              - key: {{ $.Values.forge.credentialSecret.key }}
+                path: token
+        {{- range $i, $s := $p.secrets }}
+        - name: secret-{{ $i }}
+          secret:
+            secretName: {{ $s }}
+            defaultMode: 288
+        {{- end }}
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "releve.labels" $ | nindent 4 }}
+    releve.aimd54.github.io/profile: {{ $name }}
+spec:
+  replicas: {{ hasKey $p "warm" | ternary $p.warm 1 | int }}
+  sandboxTemplateRef:
+    name: {{ $name }}
+  updateStrategy:
+    type: Recreate
+{{- end }}

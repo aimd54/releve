@@ -143,6 +143,114 @@ expect "the proxy's policy covers both directions" \
   "$pp"' | .spec.policyTypes | join(",")' "Ingress,Egress"
 
 # Sessions (Task 4).
+st='select(.kind == "SandboxTemplate" and .metadata.name == "opus-claude")'
+qt='select(.kind == "SandboxTemplate" and .metadata.name == "qwen-opencode")'
+pod='.spec.podTemplate.spec'
+sess="$pod"'.containers[] | select(.name == "session")'
+gate="$pod"'.initContainers[] | select(.name == "gate")'
+# envval CONTAINER_EXPRESSION NAME: the expression reading one variable.
+envval() { printf '%s' "$1"' | .env[] | select(.name == "'"$2"'") | .value'; }
+expect "one template per profile" '[select(.kind == "SandboxTemplate")] | length' "3"
+expect "the template recreates a failed pod and takes nothing from a claim" \
+  "$st"' | .spec | [.failedPodPolicy, .envVarsInjectionPolicy, .volumeClaimTemplatesPolicy, .networkPolicyManagement, (.service | tostring)] | join(",")' \
+  "Recreate,Disallowed,Disallowed,Managed,false"
+expect "the template records its profile" \
+  "$st"' | [.metadata.labels["releve.aimd54.github.io/profile"], .metadata.annotations["releve.aimd54.github.io/agent"], .metadata.annotations["releve.aimd54.github.io/interface"]] | join(",")' \
+  "opus-claude,claude-code,remote-control"
+expect "session pods carry the labels the proxy admits" \
+  "$st"' | .spec.podTemplate.metadata.labels | to_entries | map(.key + "=" + .value) | join(",")' \
+  "app.kubernetes.io/name=releve,app.kubernetes.io/instance=releve,app.kubernetes.io/component=session,releve.aimd54.github.io/profile=opus-claude"
+expect "the session runs its agent's image" \
+  "$st | $sess"' | .image' \
+  "registry.internal/releve-session@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+expect "the opencode profile runs opencode's image" \
+  "$qt | $sess"' | .image' \
+  "registry.internal/releve-session@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+expect "the session's traffic goes to its own proxy" \
+  "$(envval "$st | $sess" HTTPS_PROXY)" "http://releve-proxy-opus-claude.releve-sessions.svc:3128"
+expect "every proxy variable is set, in both cases, to the same URL" \
+  "$st | $sess"' | [.env[] | select(.name | test("^(HTTPS?_PROXY|https?_proxy)$")) | .value] | (length | tostring) + " " + (unique | length | tostring)' "4 1"
+expect "the gate and cluster services stay off the proxy" \
+  "$(envval "$st | $sess" NO_PROXY)" "127.0.0.1,localhost,.svc,.cluster.local"
+expect "session-init reads the downward API file" \
+  "$(envval "$st | $sess" RELEVE_ANNOTATIONS)" "/etc/releve/annotations"
+expect "session-init gets the profile's agent and interface" \
+  "$st | $sess"' | [.env[] | select(.name == "RELEVE_AGENT" or .name == "RELEVE_INTERFACE") | .value] | join(",")' \
+  "claude-code,remote-control"
+expect "session-init gets the identities and repositories" \
+  "$st | $sess"' | [.env[] | select(.name | test("^RELEVE_(FORGE_URL|STATE_REPO|STATE_BRANCH|AUTHOR_NAME|AUTHOR_EMAIL|COMMITTER_NAME|COMMITTER_EMAIL)$")) | .value] | join(",")' \
+  "https://forge.internal,team/state,main,Ada Example,ada@example.invalid,releve-agent,releve-agent@example.invalid"
+expect "a Claude session gets no model gateway" \
+  "$st | $sess"' | .name + " " + ([.env[] | select(.name | test("^RELEVE_MODEL_"))] | length | tostring)' "session 0"
+expect "an opencode session gets its gateway, model and context, as integers" \
+  "$qt | $sess"' | [.env[] | select(.name | test("^RELEVE_MODEL_")) | .name + "=" + .value] | join(",")' \
+  "RELEVE_MODEL_GATEWAY=http://agentgateway.llm-gateway.svc:8080,RELEVE_MODEL_NAME=local/qwen4-35b,RELEVE_MODEL_CONTEXT=1000000"
+expect "HOME is the session volume" \
+  "$st | $sess"' | .volumeMounts[] | select(.name == "home") | .mountPath' "/home/session"
+expect "the session volume is one RWO claim of the default size" \
+  "$st"' | .spec.volumeClaimTemplates[0] | .metadata.name + " " + .spec.accessModes[0] + " " + .spec.resources.requests.storage' \
+  "home ReadWriteOnce 10Gi"
+expect "a profile's storageSize overrides the default" \
+  "$qt"' | .spec.volumeClaimTemplates[0].spec.resources.requests.storage' "20Gi"
+expect "the agent's container holds no forge credential" \
+  "$st | $sess"' | .name + " " + ([.volumeMounts[] | select(.name == "forge-credential")] | length | tostring)' "session 0"
+expect "a profile's secrets reach the session container read-only" \
+  "$qt | $sess"' | .volumeMounts[] | select(.mountPath == "/run/releve/secrets/qwen-extra") | .readOnly' "true"
+expect "a profile's secret volume names the Secret" \
+  "$qt | $pod"' | .volumes[] | select(.name == "secret-0") | .secret.secretName + " " + (.secret.defaultMode | tostring)' "qwen-extra 288"
+expect "the gate is a native sidecar running its pinned image" \
+  "$st | $gate"' | .restartPolicy + " " + .image' \
+  "Always registry.internal/releve-gate@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+expect "the gate holds the forge credential, read-only" \
+  "$st | $gate"' | .volumeMounts[] | select(.name == "forge-credential") | .mountPath + " " + (.readOnly | tostring)' \
+  "/etc/releve-gate/credential true"
+expect "the credential volume maps the Secret's key to the token file" \
+  "$st | $pod"' | .volumes[] | select(.name == "forge-credential") | .secret.secretName + " " + .secret.items[0].key + " " + .secret.items[0].path + " " + (.secret.defaultMode | tostring)' \
+  "releve-forge token token 288"
+expect "the gate's configuration" \
+  "$st | $gate"' | [.env[] | .name + "=" + .value] | join(",")' \
+  "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/token,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories"
+expect "the gate runs as its own user on a read-only root" \
+  "$st | $gate"' | .securityContext | [(.runAsUser | tostring), (.readOnlyRootFilesystem | tostring)] | join(",")' "65532,true"
+expect "both containers read the annotations file" \
+  "$st | $pod"' | [(.containers[], .initContainers[]) | .volumeMounts[] | select(.name == "podinfo") | .mountPath] | join(",")' \
+  "/etc/releve,/etc/releve"
+expect "the annotations file is the pod's annotations" \
+  "$st | $pod"' | .volumes[] | select(.name == "podinfo") | .downwardAPI.items[0] | .path + " " + .fieldRef.fieldPath' \
+  "annotations metadata.annotations"
+expect "the pod has no service account token" "$st | $pod"' | .automountServiceAccountToken' "false"
+expect "the pod runs as the session user, restricted" \
+  "$st | $pod"' | .securityContext | [(.runAsNonRoot | tostring), (.runAsUser | tostring), (.fsGroup | tostring), .seccompProfile.type] | join(",")' \
+  "true,1000,1000,RuntimeDefault"
+expect "no container may escalate or keep a capability" \
+  "$st | $pod"' | [(.containers[], .initContainers[]) | select(.securityContext.allowPrivilegeEscalation == false and (.securityContext.capabilities.drop | join(",")) == "ALL")] | length' "2"
+np='.spec.networkPolicy'
+expect "session ingress is closed" "$st"' | '"$np"'.ingress | length' "0"
+expect "a Claude session reaches DNS, the forge and its proxy" \
+  "$st"' | '"$np"'.egress | length' "3"
+expect "an opencode session also reaches agentgateway" \
+  "$qt"' | '"$np"'.egress | length' "4"
+expect "the session's first rule is cluster DNS" \
+  "$st"' | '"$np"'.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] + " " + ('"$np"'.egress[0].ports | map(.protocol) | join("/"))' \
+  "kube-system UDP/TCP"
+expect "the forge rule is the installation's" \
+  "$st"' | '"$np"'.egress[1].to[0].ipBlock.cidr' "192.0.2.10/32"
+expect "the gateway rule is the installation's" \
+  "$qt"' | '"$np"'.egress[2].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' "llm-gateway"
+expect "the last rule reaches the profile's own proxy on 3128 only" \
+  "$st"' | '"$np"'.egress[-1] | (.to[0].podSelector.matchLabels | to_entries | map(.key + "=" + .value) | join(",")) + " " + (.ports[0].port | tostring)' \
+  "app.kubernetes.io/name=releve,app.kubernetes.io/instance=releve,app.kubernetes.io/component=proxy,releve.aimd54.github.io/profile=opus-claude 3128"
+expect "no session rule opens a CIDR beyond the installation's forge" \
+  "$st"' | ['"$np"'.egress[].to[] | select(.ipBlock)] | length' "1"
+wp='select(.kind == "SandboxWarmPool")'
+expect "one warm pool per profile, on its template, recreating stale pods" \
+  "[$wp | .metadata.name + \"=\" + .spec.sandboxTemplateRef.name + \"/\" + .spec.updateStrategy.type] | join(\",\")" \
+  "opus-claude=opus-claude/Recreate,probe=probe/Recreate,qwen-opencode=qwen-opencode/Recreate"
+expect "warm pods: one by default, none when the profile asks" \
+  "[$wp | .metadata.name + \"=\" + (.spec.replicas | tostring)] | join(\",\")" \
+  "opus-claude=1,probe=1,qwen-opencode=0"
+refuse "a profile with no image for its agent" "profile opus-claude: no session image" \
+  'images.session={"claudeCode":""}'
 
 # RBAC and the namespace (Task 5).
 
