@@ -76,6 +76,10 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 		{"-C", dir, "config", "http.receivepack", "true"},
 		{"-C", dir, "config", "uploadpack.allowFilter", "true"},
 		{"-C", dir, "config", "core.hooksPath", m.cfg.HooksDir},
+		{"-C", dir, "config", "receive.fsckObjects", "true"},
+		{"-C", dir, "config", "receive.fsck.hasDot", "error"},
+		{"-C", dir, "config", "receive.fsck.hasDotdot", "error"},
+		{"-C", dir, "config", "receive.fsck.hasDotgit", "error"},
 	} {
 		if _, err := runGit(ctx, "", nil, args...); err != nil {
 			return err

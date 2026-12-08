@@ -5,8 +5,11 @@ package gate_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -327,6 +330,28 @@ func TestStateRefusals(t *testing.T) {
 			gittest.Git(f.t, dir, "mv", "private/group/b/plan.private.md", "private/group/a/taken.md")
 			gittest.Git(f.t, dir, "commit", "--quiet", "-m", "move")
 		}},
+		{"a symlink in the own path", "only regular files are accepted: private/group/a/link", func(f *fixture, dir string) {
+			if err := os.Symlink("../../b/plan.private.md", filepath.Join(dir, "private/group/a/link")); err != nil {
+				f.t.Fatal(err)
+			}
+			gittest.Git(f.t, dir, "add", "--all")
+			gittest.Git(f.t, dir, "commit", "--quiet", "-m", "link")
+		}},
+		{"the status file turned into a symlink", "only regular files are accepted: group/a.md", func(f *fixture, dir string) {
+			if err := os.Remove(filepath.Join(dir, "group/a.md")); err != nil {
+				f.t.Fatal(err)
+			}
+			if err := os.Symlink("../README.md", filepath.Join(dir, "group/a.md")); err != nil {
+				f.t.Fatal(err)
+			}
+			gittest.Git(f.t, dir, "add", "--all")
+			gittest.Git(f.t, dir, "commit", "--quiet", "-m", "link")
+		}},
+		{"a gitlink in the own path", "only regular files are accepted: private/group/a/sub", func(f *fixture, dir string) {
+			head := gittest.Git(f.t, dir, "rev-parse", "HEAD")
+			gittest.Git(f.t, dir, "update-index", "--add", "--cacheinfo", "160000,"+head+",private/group/a/sub")
+			gittest.Git(f.t, dir, "commit", "--quiet", "-m", "gitlink")
+		}},
 		{"a merge commit", "merge commits refused", func(f *fixture, dir string) {
 			gittest.Git(f.t, dir, "switch", "--quiet", "-c", "side")
 			f.commitFile(dir, "private/group/a/side.md", "s\n")
@@ -464,5 +489,134 @@ func TestTheCredentialStaysOutOfTheMirrors(t *testing.T) {
 	}
 	if files < 10 {
 		t.Fatalf("read %d files under the mirrors, too few to have covered a mirror", files)
+	}
+}
+
+// gitStdin runs git in dir with stdin and returns its trimmed output.
+func gitStdin(t *testing.T, dir, stdin string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = gittest.Env()
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// withEntry returns the tree of treeish with the entry name replaced by
+// line, or removed when line is empty.
+func withEntry(t *testing.T, dir, treeish, name, line string) string {
+	t.Helper()
+	var lines []string
+	for _, l := range strings.Split(gittest.Git(t, dir, "ls-tree", treeish), "\n") {
+		if _, n, ok := strings.Cut(l, "\t"); l != "" && (!ok || n != name) {
+			lines = append(lines, l)
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return gitStdin(t, dir, strings.Join(lines, "\n")+"\n", "mktree")
+}
+
+// commitWithEntry commits, on top of rev, a tree that holds an entry
+// called name under private/group/a, and returns the commit.
+func commitWithEntry(t *testing.T, dir, rev, name string) string {
+	t.Helper()
+	blob := gitStdin(t, dir, "x\n", "hash-object", "-w", "--stdin")
+	a := withEntry(t, dir, rev+":private/group/a", name, "100644 blob "+blob+"\t"+name)
+	g := withEntry(t, dir, rev+":private/group", "a", "040000 tree "+a+"\ta")
+	p := withEntry(t, dir, rev+":private", "group", "040000 tree "+g+"\tgroup")
+	r := withEntry(t, dir, rev, "private", "040000 tree "+p+"\tprivate")
+	return gittest.Git(t, dir, "commit-tree", r, "-p", rev, "-m", "unsafe entry")
+}
+
+var unsafeNames = []string{".", "..", ".git", ".GIT", ".Git"}
+
+func TestUnsafeTreeEntriesAreRefused(t *testing.T) {
+	for _, name := range unsafeNames {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dir := f.clone("alice/state")
+			commit := commitWithEntry(t, dir, "HEAD", name)
+			f.refused(dir, "alice/state", "refs/heads/main", "rejected", "origin", commit+":refs/heads/main")
+		})
+	}
+}
+
+// The path rule itself refuses the entry, whatever the mirror's object
+// checks say: the commit is written into the mirror directly.
+func TestStateRuleRefusesUnsafePathComponents(t *testing.T) {
+	for _, name := range unsafeNames {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.clone("alice/state")
+			mirror := f.cfg.MirrorDir("alice/state")
+			old := f.mirrorRef("alice/state", "refs/heads/main")
+			commit := commitWithEntry(t, mirror, "refs/heads/main", name)
+			s, err := session.FromAnnotations(sessionAnnotations())
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := old + " " + commit + " refs/heads/main\n"
+			err = gate.RunPreReceive(context.Background(), f.cfg, s, mirror, strings.NewReader(in), io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "unsafe path component") {
+				t.Fatalf("RunPreReceive = %v, want an unsafe path component refusal", err)
+			}
+			if got, want := f.forge.Ref("alice/state", "refs/heads/main"), old; got != want {
+				t.Fatalf("forge main = %q, want it unchanged at %q", got, want)
+			}
+		})
+	}
+}
+
+func TestMirrorsRejectMalformedObjects(t *testing.T) {
+	f := newFixture(t)
+	f.clone("alice/state")
+	for k, want := range map[string]string{
+		"receive.fsckobjects":    "true",
+		"receive.fsck.hasdot":    "error",
+		"receive.fsck.hasdotdot": "error",
+		"receive.fsck.hasdotgit": "error",
+		"core.hookspath":         f.cfg.HooksDir,
+		"uploadpack.allowfilter": "true",
+		"http.receivepack":       "true",
+	} {
+		if got := gittest.Git(t, f.cfg.MirrorDir("alice/state"), "config", "--get", k); got != want {
+			t.Errorf("mirror config %s = %q, want %q", k, got, want)
+		}
+	}
+}
+
+// The hook decides from the annotations at the time of the push: with no
+// session it refuses, and nothing reaches the forge.
+func TestHookRefusesWithoutASession(t *testing.T) {
+	f := newFixture(t)
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	mirror := f.cfg.MirrorDir("alice/proj")
+	old := f.mirrorRef("alice/proj", "refs/heads/agent/t")
+	if err := os.Remove(f.cfg.AnnotationsFile); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(f.cfg.HooksDir, "pre-receive"))
+	cmd.Dir = mirror
+	cmd.Env = append(gittest.Env(), f.cfg.Environ()...)
+	cmd.Stdin = strings.NewReader(old + " " + head + " refs/heads/agent/t\n")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+		t.Fatalf("hook without a session: err = %v, want exit status 1\n%s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "gate:") {
+		t.Fatalf("hook stderr = %q, want a gate refusal", stderr.String())
+	}
+	if got := f.forge.Ref("alice/proj", "refs/heads/agent/t"); got != old {
+		t.Fatalf("forge agent/t = %q, want it unchanged at %q", got, old)
 	}
 }

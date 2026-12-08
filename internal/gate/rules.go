@@ -124,29 +124,67 @@ func CheckCommits(ctx context.Context, gitDir string, role Role, s session.Sessi
 	if err != nil {
 		return err
 	}
-	bad := map[string]bool{}
+	bad, special, unsafe := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, commit := range strings.Fields(string(list)) {
 		out, err := runGit(ctx, gitDir, nil, "diff-tree", "-r", "-z", "--root", "--no-commit-id",
-			"--name-only", "--no-renames", commit)
+			"--raw", "--no-renames", commit)
 		if err != nil {
 			return err
 		}
-		for _, p := range strings.Split(string(out), "\x00") {
-			if p != "" && !OwnsStatePath(s.Project, p) {
+		// The output alternates ":oldmode newmode oldsha newsha status" and the path.
+		f := strings.Split(string(out), "\x00")
+		for i := 0; i+1 < len(f); i += 2 {
+			meta, p := strings.Fields(f[i]), f[i+1]
+			if len(meta) != 5 {
+				return fmt.Errorf("%s: unexpected diff-tree output %q", cmd.Ref, f[i])
+			}
+			if !OwnsStatePath(s.Project, p) {
 				bad[p] = true
+				continue
+			}
+			if meta[4] == "D" {
+				continue
+			}
+			if meta[1] != "100644" && meta[1] != "100755" {
+				special[p] = true
+			}
+			if hasUnsafeComponent(p) {
+				unsafe[p] = true
 			}
 		}
+	}
+	if len(special) > 0 {
+		return fmt.Errorf("%s: only regular files are accepted: %s", cmd.Ref, firstPaths(special))
+	}
+	if len(unsafe) > 0 {
+		return fmt.Errorf("%s: unsafe path component: %s", cmd.Ref, firstPaths(unsafe))
 	}
 	if len(bad) == 0 {
 		return nil
 	}
-	paths := make([]string, 0, len(bad))
-	for p := range bad {
+	return fmt.Errorf("%s: paths outside the project %s: %s", cmd.Ref, s.Project, firstPaths(bad))
+}
+
+// firstPaths lists up to three of set's paths, sorted.
+func firstPaths(set map[string]bool) string {
+	paths := make([]string, 0, len(set))
+	for p := range set {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
 	if len(paths) > 3 {
 		paths = paths[:3]
 	}
-	return fmt.Errorf("%s: paths outside the project %s: %s", cmd.Ref, s.Project, strings.Join(paths, ", "))
+	return strings.Join(paths, ", ")
+}
+
+// hasUnsafeComponent reports whether a component of p is empty, ".", ".."
+// or ".git" in any letter case.
+func hasUnsafeComponent(p string) bool {
+	for _, c := range strings.Split(p, "/") {
+		if c == "" || c == "." || c == ".." || strings.EqualFold(c, ".git") {
+			return true
+		}
+	}
+	return false
 }
