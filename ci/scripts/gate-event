@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Copyright The gellee Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# gate-event: runs ci/public-gate over what a workflow event brings in.
+# Reads EVENT, GITHUB_REF and GITHUB_SHA, plus BEFORE for a push and
+# HEAD_SHA, BASE_SHA and HEAD_REF for a pull request.
+set -euo pipefail
+
+gate="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/public-gate"
+
+case "$EVENT" in
+  pull_request) exec "$gate" --ref "refs/heads/$HEAD_REF" "$HEAD_SHA" "$BASE_SHA" ;;
+  push)
+    if [[ $GITHUB_REF == refs/tags/* ]]; then
+      exec "$gate" "$GITHUB_REF"
+    elif [[ $BEFORE =~ ^0+$ ]]; then
+      exec "$gate" --ref "$GITHUB_REF" "$GITHUB_SHA"
+    elif ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+      # A force-push leaves the previous tip out of the clone.
+      echo "gate-event: $BEFORE is not in the clone, checking the whole history of $GITHUB_SHA" >&2
+      exec "$gate" --ref "$GITHUB_REF" "$GITHUB_SHA"
+    else
+      exec "$gate" --ref "$GITHUB_REF" "$GITHUB_SHA" "$BEFORE"
+    fi ;;
+  *) echo "gate-event: unexpected event $EVENT" >&2; exit 1 ;;
+esac
