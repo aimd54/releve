@@ -12,7 +12,9 @@ model and implemented on another.
 Under construction; there is no release. The push gate,
 `releve-gate`, serves git to a session on localhost, holds the forge
 credential, and forwards only the pushes the session may make. The
-session image, the chart and the command-line tool are not written yet.
+session image runs `session-init`, which prepares the workspace
+through the gate and starts the agent in tmux. The chart and the
+command-line tool are not written yet.
 
 See [docs/architecture.md](docs/architecture.md) for how the parts fit
 together, and [docs/roadmap.md](docs/roadmap.md) for what comes next.

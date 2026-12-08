@@ -160,6 +160,23 @@ jobs:
       - name: Build the gate's image and check it
         run: make test-image-gate
 
+  session:
+    name: Session image
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the session images and check them
+        run: make test-image-session
+      - name: Run session-init's tests in the image
+        run: make test-session-init
+
   govulncheck:
     name: Vulnerability scan
     needs: changes
@@ -188,7 +205,7 @@ jobs:
   # until someone adds another and forgets to add it to the branch rule.
   gate:
     name: CI gate
-    needs: [changes, lint, test, image, govulncheck]
+    needs: [changes, lint, test, image, session, govulncheck]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
