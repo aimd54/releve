@@ -7,6 +7,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/aimd54/releve/internal/claim"
 	"github.com/aimd54/releve/internal/kube"
 	"github.com/aimd54/releve/internal/local"
+	"github.com/aimd54/releve/internal/report"
 )
 
 // errUsage marks a command line that cannot run: exit status 2.
@@ -81,4 +83,49 @@ func (a App) running(ctx context.Context, cl claim.Claim) (claim.Pod, error) {
 		return p, fmt.Errorf("session %s has no running pod", cl.Name)
 	}
 	return p, err
+}
+
+// checkTimeout bounds session-init check, which fetches through the
+// gate.
+const checkTimeout = time.Minute
+
+func (a App) warnf(format string, args ...any) {
+	fmt.Fprintf(a.Stderr, "warning: "+format+"\n", args...)
+}
+
+// execReport runs session-init command in pod and decodes its report
+// into v. Missing or malformed output is an error.
+func (a App) execReport(ctx context.Context, pod string, v any, command string) error {
+	out, err := a.Claims.Exec(ctx, pod, "session-init", command)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(out, v); err != nil {
+		return fmt.Errorf("session-init %s: %w", command, err)
+	}
+	return nil
+}
+
+// describeWork says what a workspace holds that its remote does not.
+func describeWork(w report.Work, err error) string {
+	if err == nil && w.Error != "" {
+		err = errors.New(w.Error)
+	}
+	if err != nil {
+		return "unknown"
+	}
+	if w.Clean() {
+		return "pushed"
+	}
+	var parts []string
+	if w.Dirty > 0 {
+		parts = append(parts, fmt.Sprintf("%d changed", w.Dirty))
+	}
+	if w.Unpushed > 0 {
+		parts = append(parts, fmt.Sprintf("%d unpushed", w.Unpushed))
+	}
+	if w.Stashes > 0 {
+		parts = append(parts, fmt.Sprintf("%d stashed", w.Stashes))
+	}
+	return strings.Join(parts, ", ")
 }
