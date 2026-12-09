@@ -16,7 +16,8 @@ func TestWorkIsCleanOnlyWhenNothingWouldBeLost(t *testing.T) {
 		t.Error("a pushed, clean workspace is not clean")
 	}
 	for _, w := range []report.Work{
-		{Dirty: 1}, {Unpushed: 1}, {Stashes: 1}, {Error: "fetch failed"},
+		{Head: "abc", Dirty: 1}, {Head: "abc", Unpushed: 1}, {Head: "abc", Stashes: 1},
+		{Head: "abc", Error: "fetch failed"}, {Branch: "agent/x"}, {},
 	} {
 		if w.Clean() {
 			t.Errorf("%+v is clean", w)
@@ -84,5 +85,24 @@ func TestFlushReadsGelleesReport(t *testing.T) {
 	}
 	if p := f.Problems(); p != nil || f.Gellee.Project != "work/app" {
 		t.Errorf("report = %+v, problems %q", f.Gellee, p)
+	}
+}
+
+func TestFlushWithoutConfiguredIsNoReport(t *testing.T) {
+	for _, in := range []string{`{}`, `{"configured":null}`, `{"gellee":null,"error":""}`} {
+		var f report.Flush
+		if err := json.Unmarshal([]byte(in), &f); err == nil {
+			t.Errorf("%s decodes to %+v", in, f)
+		}
+	}
+	for _, f := range []report.Flush{{}, delivered()} {
+		data, err := json.Marshal(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back report.Flush
+		if err := json.Unmarshal(data, &back); err != nil || back.Configured != f.Configured {
+			t.Errorf("%s decodes to %+v, %v", data, back, err)
+		}
 	}
 }

@@ -45,6 +45,7 @@ func TestStopChecksDeliversLogsOutThenDeletes(t *testing.T) {
 		getPod + " -o json",
 		execIn + "session-init check",
 		execIn + "session-init flush",
+		execIn + "session-init check",
 		execIn + "session-init logout",
 		deleteClaim,
 	}, "\n")
@@ -57,7 +58,7 @@ func TestStopChecksDeliversLogsOutThenDeletes(t *testing.T) {
 }
 
 func TestStopRefusesUnpushedWorkAndTouchesNothing(t *testing.T) {
-	for name, work := range map[string]string{"unpushed": workUnpushed, "dirty": workDirty, "check failed": workFailed, "no report": ""} {
+	for name, work := range map[string]string{"unpushed": workUnpushed, "dirty": workDirty, "check failed": workFailed, "no report": "", "empty report": "{}"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			stopFixture(h, "claude-code", work, flushOK, logoutOK)
@@ -75,7 +76,7 @@ func TestStopRefusesUnpushedWorkAndTouchesNothing(t *testing.T) {
 }
 
 func TestStopRefusesUndeliveredMemoriesAndKeepsTheLogin(t *testing.T) {
-	for name, flush := range map[string]string{"memories unpushed": flushMissed, "gellee without flush": flushNoFlush} {
+	for name, flush := range map[string]string{"memories unpushed": flushMissed, "gellee without flush": flushNoFlush, "empty report": "{}"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			stopFixture(h, "claude-code", workClean, flush, logoutOK)
@@ -90,6 +91,67 @@ func TestStopRefusesUndeliveredMemoriesAndKeepsTheLogin(t *testing.T) {
 				t.Errorf("delete ran: %+v", c)
 			}
 		})
+	}
+}
+
+func TestStopRefusesAFailedExecWhateverItPrinted(t *testing.T) {
+	for name, tc := range map[string]struct {
+		command string
+		out     string
+		notRun  []string
+	}{
+		"check": {"check", workClean, []string{execIn + "session-init flush", execIn + "session-init logout", "delete"}},
+		"flush": {"flush", flushOK, []string{execIn + "session-init logout", "delete"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.fake.On(execIn+"session-init "+tc.command, kubetest.Result{Out: tc.out, Err: kubetest.Exit(1)})
+			stopFixture(h, "claude-code", workClean, flushOK, logoutOK)
+			err := h.app.Stop(context.Background(), StopOptions{})
+			if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "exit 1") {
+				t.Fatalf("err = %v", err)
+			}
+			for _, call := range tc.notRun {
+				if c := h.fake.Calls(call); len(c) != 0 {
+					t.Errorf("%s ran: %+v", call, c)
+				}
+			}
+		})
+	}
+}
+
+func TestStopRefusesWorkDoneWhileItDelivered(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On(execIn+"session-init check", kubetest.Result{Out: workClean}, kubetest.Result{Out: workDirty})
+	stopFixture(h, "claude-code", workClean, flushOK, logoutOK)
+	err := h.app.Stop(context.Background(), StopOptions{})
+	if err == nil || !strings.Contains(err.Error(), "2 changed") || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("err = %v", err)
+	}
+	if c := h.fake.Calls(execIn + "session-init check"); len(c) != 2 {
+		t.Errorf("check calls = %+v", c)
+	}
+	for _, call := range []string{execIn + "session-init logout", "delete"} {
+		if c := h.fake.Calls(call); len(c) != 0 {
+			t.Errorf("%s ran: %+v", call, c)
+		}
+	}
+}
+
+func TestStopWithoutAnAgentAnnotationLogsOutAndWarns(t *testing.T) {
+	h := newHarness(t)
+	stopFixture(h, "", workClean, flushOK, logoutOK)
+	if err := h.app.Stop(context.Background(), StopOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.fake.Calls(execIn + "session-init logout"); len(c) != 1 {
+		t.Errorf("logout calls = %+v", c)
+	}
+	if e := h.stderr.String(); !strings.Contains(e, "names no agent") {
+		t.Errorf("stderr = %q", e)
+	}
+	if c := h.fake.Calls("delete"); len(c) != 1 {
+		t.Errorf("delete calls = %+v", c)
 	}
 }
 
@@ -118,6 +180,9 @@ func TestStopAnOpencodeSessionLogsNothingOut(t *testing.T) {
 	}
 	if c := h.fake.Calls("delete"); len(c) != 1 {
 		t.Errorf("delete calls = %+v", c)
+	}
+	if e := h.stderr.String(); !strings.Contains(e, "no state repository: memories and private files are not kept") {
+		t.Errorf("stderr = %q", e)
 	}
 }
 

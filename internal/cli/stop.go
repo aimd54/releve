@@ -48,44 +48,64 @@ func (a App) Stop(ctx context.Context, o StopOptions) error {
 	return nil
 }
 
-// drain checks the work, delivers memories and private files, and logs
-// Claude out. A failed check or delivery is an error unless force.
+// drain checks the work, delivers memories and private files, checks the
+// work again, and logs Claude out. A failed check or delivery is an error
+// unless force.
 func (a App) drain(ctx context.Context, cl claim.Claim, pod claim.Pod, force bool) error {
 	refuse := func(msg string) error {
+		if msg == "" {
+			return nil
+		}
 		if !force {
 			return fmt.Errorf("session %s: %s; --force stops it anyway", cl.Name, msg)
 		}
 		a.warnf("session %s: %s", cl.Name, msg)
 		return nil
 	}
-	cctx, cancel := context.WithTimeout(ctx, checkTimeout)
-	var w report.Work
-	err := a.execReport(cctx, pod.Name, &w, "check")
-	cancel()
-	if p := workProblem(w, err); p != "" {
-		if err := refuse(p); err != nil {
-			return err
-		}
+	if err := refuse(a.checkWork(ctx, pod)); err != nil {
+		return err
 	}
 	fctx, cancel := context.WithTimeout(ctx, flushTimeout)
 	var f report.Flush
-	err = a.execReport(fctx, pod.Name, &f, "flush")
+	err := a.execReport(fctx, pod.Name, &f, "flush")
 	cancel()
 	problems := f.Problems()
 	if err != nil {
 		problems = []string{err.Error()}
 	}
-	if len(problems) > 0 {
+	switch {
+	case len(problems) > 0:
 		if err := refuse("memories and private files did not reach their stores: " + strings.Join(problems, "; ")); err != nil {
 			return err
 		}
-	} else if f.Configured {
+	case f.Configured:
 		fmt.Fprintf(a.Stdout, "delivered: %s\n", f.Summary())
+	default:
+		a.warnf("session %s has no state repository: memories and private files are not kept", cl.Name)
 	}
-	if pod.Agent == sessioninit.AgentClaude {
+	// The agent may have worked while the stores were filled.
+	if err := refuse(a.checkWork(ctx, pod)); err != nil {
+		return err
+	}
+	switch pod.Agent {
+	case sessioninit.AgentOpencode:
+	case "":
+		a.warnf("pod %s names no agent: logging Claude out in case", pod.Name)
+		a.logout(ctx, pod)
+	default:
 		a.logout(ctx, pod)
 	}
 	return nil
+}
+
+// checkWork runs session-init check in pod and says what deleting the
+// workspace would lose, or nothing when the report shows it clean.
+func (a App) checkWork(ctx context.Context, pod claim.Pod) string {
+	cctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	var w report.Work
+	err := a.execReport(cctx, pod.Name, &w, "check")
+	return workProblem(w, err)
 }
 
 func workProblem(w report.Work, err error) string {
@@ -94,6 +114,8 @@ func workProblem(w report.Work, err error) string {
 		return "its work could not be checked: " + err.Error()
 	case w.Error != "":
 		return "its work could not be checked: " + w.Error
+	case w.Head == "":
+		return "its work could not be checked: session-init check reported no commit"
 	case !w.Clean():
 		return "it holds work its remote does not: " + describeWork(w, nil)
 	}

@@ -7,6 +7,8 @@
 package report
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -22,9 +24,10 @@ type Work struct {
 	Error    string `json:"error,omitempty"` // the check failed: the counts are not to be trusted
 }
 
-// Clean reports whether deleting the workspace loses nothing.
+// Clean reports whether deleting the workspace loses nothing. A report
+// without HEAD's commit was not checked, so it is not clean.
 func (w Work) Clean() bool {
-	return w.Error == "" && w.Dirty == 0 && w.Unpushed == 0 && w.Stashes == 0
+	return w.Error == "" && w.Head != "" && w.Dirty == 0 && w.Unpushed == 0 && w.Stashes == 0
 }
 
 // Flush is session-init flush's report.
@@ -32,6 +35,25 @@ type Flush struct {
 	Configured bool         `json:"configured"` // false when the session has no state repository
 	Gellee     *GelleeFlush `json:"gellee,omitempty"`
 	Error      string       `json:"error,omitempty"` // gellee did not run or printed no report
+}
+
+// UnmarshalJSON decodes a report that states configured; one without it
+// is not session-init flush's report.
+func (f *Flush) UnmarshalJSON(data []byte) error {
+	type flush Flush
+	var v struct {
+		flush
+		Configured *bool `json:"configured"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	if v.Configured == nil {
+		return errors.New("the report does not say whether a state repository is configured")
+	}
+	*f = Flush(v.flush)
+	f.Configured = *v.Configured
+	return nil
 }
 
 // GelleeFlush is the part of gellee flush --json that stop reads.

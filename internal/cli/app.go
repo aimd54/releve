@@ -111,7 +111,7 @@ func describeWork(w report.Work, err error) string {
 	if err == nil && w.Error != "" {
 		err = errors.New(w.Error)
 	}
-	if err != nil {
+	if err != nil || w.Head == "" {
 		return "unknown"
 	}
 	if w.Clean() {
