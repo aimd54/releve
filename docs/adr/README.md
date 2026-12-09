@@ -11,3 +11,4 @@ changes only through a new record superseding it.
 | [0003](0003-model-access.md) | Claude on the subscription, other models through agentgateway | accepted |
 | [0004](0004-push-gate.md) | The agent never holds a forge credential | accepted |
 | [0005](0005-egress-proxy.md) | No direct internet from a session | accepted |
+| [0006](0006-cli-drives-kubectl.md) | The command-line tool drives kubectl | accepted |

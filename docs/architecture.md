@@ -8,7 +8,7 @@
 | Egress proxy | Smokescreen, one Deployment per profile in the session namespace | HTTP CONNECT with the profile's host allowlist, the sessions' only way to the internet |
 | `session-init` | Program in the image, the container's entrypoint | Waits for the claim's annotations, prepares the workspace, runs gellee's session start, starts the agent and its interface in tmux |
 | Chart | Helm chart | Renders each profile into an Agent Sandbox `SandboxTemplate` with its network policy, and a `SandboxWarmPool` |
-| CLI | Go binary | `start`, `list`, `attach`, `open`, `stop`, through the user's cluster credentials |
+| CLI | Go binary, `releve` | `start`, `list`, `login`, `attach`, `open`, `stop`, through kubectl and the user's kubectl configuration |
 
 ```text
  your machine                Kubernetes cluster
@@ -146,3 +146,50 @@ read and delete claims, read pods, and exec and port-forward into them;
 it grants nothing on Secrets, templates or warm pools. A default-deny
 policy covers the rest of the namespace. The values are described in
 [charts/releve/README.md](../charts/releve/README.md).
+
+## Command-line tool
+
+`releve` drives kubectl with the user's kubectl configuration
+([ADR 0006](adr/0006-cli-drives-kubectl.md)), in `RELEVE_NAMESPACE` or
+the context's namespace. A command given no session name acts on the
+session of the current checkout's repository and branch.
+
+`start --profile <name>` takes the repository from `origin` and the
+current branch, or `--branch`, and the gellee project from the main
+working tree's parent directory and name, or `--project`. It refuses a
+branch outside `agent/`. The claim it creates names the profile's warm
+pool and carries the repository, the branch, the session's name and
+the project as annotations, on the claim and on its pod; it sets no
+`env`, which would force a cold start. A label on the claim holds the
+guard key, a hash of the repository and the branch, and `start` refuses
+while a claim with that key exists. The claim's name, which is the
+session's, is the repository's name and the branch's topic followed by
+8 hex digits of the key: the same for one branch, so the API server
+also refuses a second claim made at the same moment. `start` waits for
+the claim to be ready and for the pod's session container to run, then,
+in a Claude session, runs `claude auth login` in the pod on the user's
+terminal; `login` runs it again.
+
+The pod is found by the controller's `agents.x-k8s.io/claim-uid` label,
+and its agent and interface by the template's annotations. `attach`
+opens the agent's tmux session; `open` port-forwards to `opencode serve`
+and prints its address and password, or prints a Claude session's
+Remote Control link. `list` shows every session with its profile,
+branch, age and whether its work is pushed.
+
+What needs the pod's own paths runs as a `session-init` subcommand
+through `kubectl exec`, printing a JSON report:
+
+| Subcommand | Reports |
+| --- | --- |
+| `check` | after fetching `origin` with pruning: changed and untracked paths, commits that no `origin` branch holds, stashes |
+| `flush` | `gellee flush --json` for the session's project: each store delivered, its last push time, commits not pushed |
+| `logout` | `claude auth logout`, and the credentials file removed and checked gone |
+| `password` | `opencode serve`'s user, password and port |
+| `link` | the last Remote Control link in the agent's terminal |
+
+`stop` refuses while `check` reports anything to lose or cannot run,
+and while `flush` does not show every configured store delivered with
+a recorded push time; `--force` turns both into warnings. It then logs a
+Claude session out and deletes the claim; the sandbox, the pod and the
+volume follow through owner references.
