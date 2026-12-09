@@ -39,3 +39,15 @@ func TestSubcommandRefusesAnUnknownCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestSubcommandPasswordPrintsTheReport(t *testing.T) {
+	c := Config{Home: t.TempDir(), OpencodePort: 4096}
+	var out, errw bytes.Buffer
+	if code := Subcommand(context.Background(), c, []string{"password"}, &out, &errw); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var p report.Password
+	if err := json.Unmarshal(out.Bytes(), &p); err != nil || p.Error == "" {
+		t.Errorf("password report %+v, %v", p, err)
+	}
+}

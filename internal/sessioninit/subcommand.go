@@ -13,7 +13,7 @@ import (
 	"github.com/aimd54/releve/internal/session"
 )
 
-const subcommandUsage = "usage: session-init [check]"
+const subcommandUsage = "usage: session-init [check|flush|logout|password|link]"
 
 // Subcommand runs one of the commands releve's command-line tool execs
 // in the session container. Each prints one JSON report on stdout and
@@ -33,6 +33,14 @@ func Subcommand(ctx context.Context, c Config, args []string, stdout, stderr io.
 		} else {
 			v = CheckWork(ctx, c.Workspace(s))
 		}
+	case "flush":
+		v = Flush(ctx, c)
+	case "logout":
+		v = Logout(ctx, c)
+	case "password":
+		v = ReadPassword(c)
+	case "link":
+		v = Link(ctx)
 	default:
 		fmt.Fprintf(stderr, "session-init: unknown command %q\n%s\n", args[0], subcommandUsage)
 		return 2

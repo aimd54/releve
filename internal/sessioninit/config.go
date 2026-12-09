@@ -213,3 +213,8 @@ func (c Config) RepoURL(repo string) string { return c.ForgeURL + "/" + repo + "
 
 // HooksDir holds the git hooks of every repository in the session.
 func (c Config) HooksDir() string { return filepath.Join(c.Home, ".config", "releve", "git-hooks") }
+
+// OpencodePasswordFile holds opencode serve's password, on the volume.
+func (c Config) OpencodePasswordFile() string {
+	return filepath.Join(c.Home, ".config", "releve", "opencode-password")
+}

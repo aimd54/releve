@@ -62,7 +62,7 @@ func SetupOpencode(c Config) (string, error) {
 			return "", err
 		}
 	}
-	return password(filepath.Join(c.Home, ".config", "releve", "opencode-password"))
+	return password(c.OpencodePasswordFile())
 }
 
 // password reads the password at path, or creates it.

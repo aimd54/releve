@@ -5,11 +5,15 @@ package sessioninit
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/aimd54/releve/internal/gittest"
+	"github.com/aimd54/releve/internal/report"
 )
 
 // checkedOut is a session workspace on agent/x, pushed and clean.
@@ -107,5 +111,190 @@ func TestCheckWorkReportsAFailedFetch(t *testing.T) {
 	w := CheckWork(context.Background(), ws)
 	if w.Error == "" || w.Clean() {
 		t.Errorf("work = %+v, want a fetch error", w)
+	}
+}
+
+// stub writes an executable at dir/name that records its arguments and
+// working directory in $STUB_DIR, prints $STUB_OUT and $STUB_ERR and
+// exits $STUB_CODE.
+func stub(t *testing.T, dir, name string) {
+	t.Helper()
+	const script = `#!/bin/sh
+printf '%s\n' "$@" > "$STUB_DIR/args"
+pwd > "$STUB_DIR/pwd"
+printf '%s' "$STUB_OUT"
+printf '%s' "$STUB_ERR" >&2
+exit "${STUB_CODE:-0}"
+`
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, name), script)
+	if err := os.Chmod(filepath.Join(dir, name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUB_DIR", dir)
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// flushConfig is a claimed session with a state repository, its
+// workspace present, and a stub gellee.
+func flushConfig(t *testing.T) (c Config, ws, stubDir string) {
+	t.Helper()
+	home := t.TempDir()
+	gellee := t.TempDir()
+	stub(t, filepath.Join(gellee, "bin"), "gellee")
+	c = Config{
+		Home: home, AnnotationsFile: filepath.Join(home, "annotations"),
+		StateRepo: "team/state", StateBranch: "main", GelleeDir: gellee,
+	}
+	write(t, c.AnnotationsFile, string(annotations("agent/x")))
+	ws = filepath.Join(home, "projects", "team", "app")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return c, ws, filepath.Join(gellee, "bin")
+}
+
+const gelleeDelivered = `{"project":"team/app","memories":{"configured":true,"delivered":true,"pushed_at":"2026-12-09T10:00:00Z","unpushed":0,"error":""},"state":{"delivered":true,"pushed_at":"2026-12-09T10:00:01Z","unpushed":0,"committed":"","private":{},"error":""}}`
+
+func TestFlushRunsGelleeInTheWorkspace(t *testing.T) {
+	c, ws, dir := flushConfig(t)
+	t.Setenv("STUB_OUT", gelleeDelivered)
+	f := Flush(context.Background(), c)
+	if !f.Configured || f.Gellee == nil || f.Problems() != nil {
+		t.Fatalf("flush = %+v, problems %q", f, f.Problems())
+	}
+	want := "flush\n--json\n--state\n" + c.Home + "/state\n--projects\n" + c.Home + "/projects\n--dir\n" + ws + "\n"
+	if got := readFile(t, filepath.Join(dir, "args")); got != want {
+		t.Errorf("args = %q\nwant   %q", got, want)
+	}
+	if got := strings.TrimSpace(readFile(t, filepath.Join(dir, "pwd"))); got != ws {
+		t.Errorf("ran in %s, want %s", got, ws)
+	}
+}
+
+func TestFlushKeepsGelleesReportWhenAStoreLacksSomething(t *testing.T) {
+	c, _, _ := flushConfig(t)
+	t.Setenv("STUB_OUT", strings.Replace(gelleeDelivered,
+		`"delivered":true,"pushed_at":"2026-12-09T10:00:00Z","unpushed":0,"error":""`,
+		`"delivered":false,"pushed_at":"","unpushed":0,"error":"the remote did not answer"`, 1))
+	t.Setenv("STUB_CODE", "1")
+	f := Flush(context.Background(), c)
+	if f.Error != "" || f.Gellee == nil {
+		t.Fatalf("flush = %+v", f)
+	}
+	if p := f.Problems(); len(p) != 1 || p[0] != "memory store: the remote did not answer" {
+		t.Errorf("problems = %q", p)
+	}
+}
+
+func TestFlushReportsAGelleeWithoutFlush(t *testing.T) {
+	c, _, _ := flushConfig(t)
+	t.Setenv("STUB_ERR", "gellee: unknown command \"flush\"\n")
+	t.Setenv("STUB_CODE", "2")
+	f := Flush(context.Background(), c)
+	if f.Gellee != nil || !strings.Contains(f.Error, `unknown command "flush"`) {
+		t.Errorf("flush = %+v", f)
+	}
+}
+
+func TestFlushWithoutAStateRepositoryRunsNothing(t *testing.T) {
+	c, _, dir := flushConfig(t)
+	c.StateRepo = ""
+	f := Flush(context.Background(), c)
+	if f.Configured || f.Problems() != nil {
+		t.Errorf("flush = %+v", f)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "args")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("gellee ran: %v", err)
+	}
+}
+
+func logoutConfig(t *testing.T) (c Config, creds, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	stub(t, dir, "claude")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	c = Config{Home: t.TempDir()}
+	creds = filepath.Join(c.Home, ".claude", ".credentials.json")
+	if err := os.MkdirAll(filepath.Dir(creds), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, creds, `{"claudeAiOauth":{"accessToken":"t"}}`)
+	return c, creds, dir
+}
+
+func TestLogoutLogsOutAndRemovesTheCredentials(t *testing.T) {
+	c, creds, dir := logoutConfig(t)
+	l := Logout(context.Background(), c)
+	if !l.LoggedOut || !l.CredentialsRemoved || l.LogoutError != "" || l.Error != "" {
+		t.Errorf("logout = %+v", l)
+	}
+	if _, err := os.Stat(creds); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("credentials file: %v", err)
+	}
+	if got := readFile(t, filepath.Join(dir, "args")); got != "auth\nlogout\n" {
+		t.Errorf("args = %q", got)
+	}
+}
+
+func TestLogoutRemovesTheCredentialsWhenClaudeFails(t *testing.T) {
+	c, creds, _ := logoutConfig(t)
+	t.Setenv("STUB_CODE", "1")
+	l := Logout(context.Background(), c)
+	if l.LoggedOut || !strings.Contains(l.LogoutError, "claude auth logout") || !l.CredentialsRemoved {
+		t.Errorf("logout = %+v", l)
+	}
+	if _, err := os.Stat(creds); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("credentials file: %v", err)
+	}
+}
+
+func TestReadPasswordNeverCreatesOne(t *testing.T) {
+	c := Config{Home: t.TempDir(), OpencodePort: 4096}
+	p := ReadPassword(c)
+	if p.Error == "" || p.Secret != "" {
+		t.Errorf("password report %+v", p)
+	}
+	if _, err := os.Stat(c.OpencodePasswordFile()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("password file: %v", err)
+	}
+	secret := strings.Repeat("ab", 32)
+	if err := os.MkdirAll(filepath.Dir(c.OpencodePasswordFile()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, c.OpencodePasswordFile(), secret+"\n")
+	if p := ReadPassword(c); p != (report.Password{User: "opencode", Secret: secret, Port: 4096}) {
+		t.Errorf("password report %+v", p)
+	}
+}
+
+func TestLinkFindsTheLastRemoteControlLink(t *testing.T) {
+	dir := t.TempDir()
+	stub(t, dir, "tmux")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("STUB_OUT", "Remote Control active\nhttps://claude.ai/code/session_old\n...\n  https://claude.ai/code/session_01AbC-x_9 \n> ")
+	if l := Link(context.Background()); l.URL != "https://claude.ai/code/session_01AbC-x_9" || l.Error != "" {
+		t.Errorf("link = %+v", l)
+	}
+	if got := readFile(t, filepath.Join(dir, "args")); got != "capture-pane\n-p\n-J\n-t\nreleve\n-S\n-1000\n" {
+		t.Errorf("args = %q", got)
+	}
+	t.Setenv("STUB_OUT", "no link yet\n")
+	if l := Link(context.Background()); l.URL != "" || l.Error != "" {
+		t.Errorf("link = %+v", l)
+	}
+	t.Setenv("STUB_CODE", "1")
+	if l := Link(context.Background()); l.Error == "" {
+		t.Errorf("link = %+v, want an error", l)
 	}
 }

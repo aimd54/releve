@@ -4,11 +4,21 @@
 package sessioninit
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/aimd54/releve/internal/report"
+	"github.com/aimd54/releve/internal/session"
 )
 
 // CheckWork fetches origin through the gate, pruning branches deleted
@@ -56,4 +66,88 @@ func lines(s string) int {
 		return 0
 	}
 	return strings.Count(s, "\n") + 1
+}
+
+// Flush runs gellee flush for the session's project and returns its
+// report: memories to the memory store, private files to the state
+// repository. A session without a state repository has nothing to
+// deliver.
+func Flush(ctx context.Context, c Config) report.Flush {
+	if c.StateRepo == "" {
+		return report.Flush{}
+	}
+	f := report.Flush{Configured: true}
+	s, err := session.Load(c.AnnotationsFile)
+	if err != nil {
+		f.Error = err.Error()
+		return f
+	}
+	ws := c.Workspace(s)
+	cmd := exec.CommandContext(ctx, filepath.Join(c.GelleeDir, "bin", "gellee"), "flush", "--json", //nolint:gosec // an argument vector built here, no shell
+		"--state", c.StateDir(), "--projects", c.ProjectsRoot(), "--dir", ws)
+	cmd.Dir = ws
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, runErr := cmd.Output()
+	var g report.GelleeFlush
+	if len(bytes.TrimSpace(out)) > 0 && json.Unmarshal(out, &g) == nil {
+		f.Gellee = &g
+		return f
+	}
+	if runErr == nil {
+		runErr = errors.New("no report")
+	}
+	f.Error = fmt.Sprintf("gellee flush: %v: %s", runErr, strings.TrimSpace(stderr.String()))
+	return f
+}
+
+// Logout runs claude auth logout, then removes the credentials file
+// whatever it did, and checks that the file is gone.
+func Logout(ctx context.Context, c Config) report.Logout {
+	var l report.Logout
+	cmd := exec.CommandContext(ctx, "claude", "auth", "logout")
+	cmd.Dir = c.Home
+	cmd.Env = append(os.Environ(), "HOME="+c.Home)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		l.LogoutError = fmt.Sprintf("claude auth logout: %v: %s", err, strings.TrimSpace(string(out)))
+	} else {
+		l.LoggedOut = true
+	}
+	path := filepath.Join(c.Home, ".claude", ".credentials.json")
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		l.Error = err.Error()
+	}
+	_, err := os.Lstat(path)
+	l.CredentialsRemoved = errors.Is(err, fs.ErrNotExist)
+	return l
+}
+
+// ReadPassword reads opencode serve's password, which the session's
+// first start created; it never creates one.
+func ReadPassword(c Config) report.Password {
+	data, err := os.ReadFile(c.OpencodePasswordFile())
+	if err != nil {
+		return report.Password{Error: err.Error()}
+	}
+	p := strings.TrimSpace(string(data))
+	if !ValidPassword(p) {
+		return report.Password{Error: c.OpencodePasswordFile() + " does not hold a password"}
+	}
+	return report.Password{User: "opencode", Secret: p, Port: c.OpencodePort}
+}
+
+var linkRe = regexp.MustCompile(`https://claude\.ai/code/[A-Za-z0-9_\-/?=&.]+`)
+
+// Link returns the last Remote Control link the agent's terminal shows,
+// or none.
+func Link(ctx context.Context) report.Link {
+	out, err := exec.CommandContext(ctx, "tmux", "capture-pane", "-p", "-J", "-t", TmuxSession, "-S", "-1000").Output() //nolint:gosec // an argument vector built here, no shell
+	if err != nil {
+		return report.Link{Error: "tmux capture-pane: " + err.Error()}
+	}
+	m := linkRe.FindAll(out, -1)
+	if len(m) == 0 {
+		return report.Link{}
+	}
+	return report.Link{URL: string(m[len(m)-1])}
 }
