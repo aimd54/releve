@@ -1,2 +1,5 @@
 # Private working files.
 *.private.*
+
+# Built binaries.
+/bin/

@@ -38,6 +38,10 @@ tidy-check: ## Fail if go.mod or go.sum are not tidy
 test: ## Run the Go tests with the race detector
 	go test -race -timeout 10m ./...
 
+.PHONY: build
+build: ## Build the command-line tool into bin/releve
+	go build -trimpath -o bin/releve ./cmd/releve
+
 .PHONY: test-chart
 test-chart: ## Render the chart and check it: lint, kubeconform, rendered fields, refused values
 	hack/test-chart.sh
