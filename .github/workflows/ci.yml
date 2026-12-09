@@ -63,6 +63,13 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # A force push leaves the previous head out of the clone, and
+          # there is then nothing to diff against.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "base $BASE is not in the clone, treating the change as code"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           files=$(git diff --name-only "$BASE" "${{ github.sha }}")
           echo "changed files:"
           printf '%s\n' "$files" | sed 's/^/  /'
