@@ -29,5 +29,4 @@ here.
 ## Consequences
 
 kubectl must be installed where the tool runs; `mise.toml` pins it for
-development. The tool's own tests replace kubectl with a fake, and the
-end to end tests on kind run the real one.
+development. The tool's own tests replace kubectl with a fake.
