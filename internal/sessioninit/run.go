@@ -51,10 +51,13 @@ func run(ctx context.Context, c Config, logf func(string, ...any)) error {
 			logf("warning: %v", err)
 		}
 	}
+	if err := PrepareMemories(ctx, c, s); err != nil {
+		logf("warning: %v", err)
+	}
 	var password string
 	switch c.Agent {
 	case AgentClaude:
-		if err := SetupClaude(c, ws); err != nil {
+		if err := SetupClaude(c, s, ws); err != nil {
 			return err
 		}
 	case AgentOpencode:
@@ -71,14 +74,14 @@ func run(ctx context.Context, c Config, logf func(string, ...any)) error {
 			return err
 		}
 		// The login may have rewritten ~/.claude.json.
-		if err := SetupClaude(c, ws); err != nil {
+		if err := SetupClaude(c, s, ws); err != nil {
 			return err
 		}
 		data, _ := os.ReadFile(filepath.Join(c.Home, ".claude.json")) //nolint:gosec // a fixed path under the session's HOME
 		resume = ClaudeResume(data, ws)
 	}
 	shims := filepath.Join(c.Home, ".local", "share", "mise", "shims")
-	extra := append(Env(c, password), "PATH="+shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+	extra := append(Env(c, s, password), "PATH="+shims+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err := StartAgent(ctx, ws, Command(c, s, resume), extra); err != nil {
 		return err
 	}

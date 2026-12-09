@@ -164,3 +164,26 @@ setup() {
   [ "$INIT_STATUS" -ne 0 ]
   grep -q "tmux session ended" "$BATS_TEST_TMPDIR/init.log"
 }
+
+@test "joins the memory store once: the rules file and the project's memories arrive, only releve/<session> is pushed" {
+  main=$(store rev-parse main)
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(cat "$HOME/.claude/CLAUDE.md")" = 'global rules' ]
+  [ "$(cat "$(memory fact.md)")" = 'the fact' ]
+  [ "$(git -C "$HOME/memories" symbolic-ref --short HEAD)" = releve/s1 ]
+  [ "$(store log -1 --format=%s releve/s1)" = 'adopt(releve-s1): 0 files' ]
+  [ "$(store rev-parse main)" = "$main" ]
+  grep -qx 'env: GELLEE_MEMORIES_BRANCH=releve/s1' "$RELEVE_STUB_LOG"
+  grep -qx 'env: GELLEE_MACHINE=releve-s1' "$RELEVE_STUB_LOG"
+  [ "$(jq -r '.env.GELLEE_MEMORIES' "$HOME/.claude/settings.json")" = "$HOME/memories" ]
+  joined=$(store rev-parse releve/s1)
+  stop_init
+  : >"$RELEVE_STUB_LOG"
+  start_init
+  wait_for 30 agent_started
+  [ "$(store rev-parse releve/s1)" = "$joined" ]
+  run ! grep -q 'warning: sessioninit: \(memory store\|gellee memories\)' "$BATS_TEST_TMPDIR/init.log"
+}

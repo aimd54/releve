@@ -13,11 +13,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/aimd54/releve/internal/session"
 )
 
 // SetupClaude writes Claude Code's first-run state and, when gellee has
 // a state repository, gellee's hooks, variables and /handoff skill.
-func SetupClaude(c Config, ws string) error {
+func SetupClaude(c Config, s session.Session, ws string) error {
 	err := updateFile(filepath.Join(c.Home, ".claude.json"), func(b []byte) ([]byte, error) {
 		return ClaudeState(b, ws)
 	})
@@ -33,7 +35,11 @@ func SetupClaude(c Config, ws string) error {
 		{"SessionStart", filepath.Join(bin, "gellee-session-start")},
 		{"UserPromptSubmit", filepath.Join(bin, "gellee-prompt")},
 	}
-	env := map[string]string{"GELLEE_STATE": c.StateDir(), "GELLEE_PROJECTS_ROOT": c.ProjectsRoot()}
+	env := map[string]string{}
+	for _, kv := range c.GelleeEnv(s) {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
 	err = updateFile(filepath.Join(dir, "settings.json"), func(b []byte) ([]byte, error) {
 		return ClaudeSettings(b, hooks, env)
 	})

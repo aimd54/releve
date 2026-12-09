@@ -30,13 +30,15 @@ setup_session() {
   export RELEVE_AUTHOR_NAME='Ada Author' RELEVE_AUTHOR_EMAIL=ada@example.com
   export RELEVE_COMMITTER_NAME='releve bot' RELEVE_COMMITTER_EMAIL=bot@forge.invalid
   export RELEVE_STATE_REPO=team/state
+  export RELEVE_MEMORY_REPO=team/memories
   export RELEVE_POLL=100ms
   make_gate
 }
 
 # make_gate: team/app with main, and agent/x one commit ahead holding a
 # mise.toml; team/state with gellee's config, the project's status and
-# one private file.
+# one private file; and team/memories with the global rules file and one
+# memory of team/app.
 make_gate() {
   local work=$BATS_TEST_TMPDIR/fixture
   fixture_git init -q -b main "$work/app"
@@ -61,6 +63,15 @@ make_gate() {
   fixture_git -C "$work/state" add .
   fixture_git -C "$work/state" commit -q -m state
   fixture_git clone -q --bare "$work/state" "$GATE/team/state.git"
+
+  fixture_git init -q -b main "$work/memories"
+  mkdir -p "$work/memories/global" "$work/memories/team/app"
+  printf 'global rules\n' >"$work/memories/global/CLAUDE.md"
+  printf -- '- [Fact](fact.md) - a fact\n' >"$work/memories/team/app/MEMORY.md"
+  printf 'the fact\n' >"$work/memories/team/app/fact.md"
+  fixture_git -C "$work/memories" add .
+  fixture_git -C "$work/memories" commit -q -m memories
+  fixture_git clone -q --bare "$work/memories" "$GATE/team/memories.git"
 }
 
 # annotate [branch]: the claim's annotations, written whole as the
@@ -111,6 +122,10 @@ wait_for() {
 }
 
 agent_started() { grep -q '^agent: ' "$RELEVE_STUB_LOG"; }
+
+# memory FILE: the path of FILE in Claude's memory directory of team/app.
+memory() { printf '%s/memory/%s' "$(find "$HOME/.claude/projects" -maxdepth 1 -name '*-team-app')" "$1"; }
+store() { fixture_git -C "$GATE/team/memories.git" "$@"; }
 
 teardown() {
   if [ -n "${INIT_PID:-}" ]; then

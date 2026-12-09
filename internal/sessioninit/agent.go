@@ -30,11 +30,8 @@ func Command(c Config, s session.Session, resume bool) []string {
 
 // Env returns the variables the agent gets beyond session-init's own
 // environment: gellee's paths, and the agent's switches.
-func Env(c Config, password string) []string {
-	var env []string
-	if c.StateRepo != "" {
-		env = append(env, "GELLEE_STATE="+c.StateDir(), "GELLEE_PROJECTS_ROOT="+c.ProjectsRoot())
-	}
+func Env(c Config, s session.Session, password string) []string {
+	env := c.GelleeEnv(s)
 	switch c.Agent {
 	case AgentClaude:
 		// Turns telemetry, error reporting, updates and claude.ai MCP

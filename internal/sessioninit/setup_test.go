@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/aimd54/releve/internal/session"
 )
 
 func mode(t *testing.T, path string) fs.FileMode {
@@ -30,9 +32,9 @@ func readJSON(t *testing.T, path string) map[string]any {
 }
 
 func TestSetupClaudeWritesStateSettingsAndSkill(t *testing.T) {
-	c := Config{Home: t.TempDir(), StateRepo: "team/state", GelleeDir: "/opt/gellee"}
+	c := Config{Home: t.TempDir(), StateRepo: "team/state", MemoryRepo: "team/memories", GelleeDir: "/opt/gellee"}
 	for range 2 {
-		if err := SetupClaude(c, ws); err != nil {
+		if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -51,6 +53,9 @@ func TestSetupClaudeWritesStateSettingsAndSkill(t *testing.T) {
 	if at(m, "env", "GELLEE_PROJECTS_ROOT") != filepath.Join(c.Home, "projects") {
 		t.Errorf("env: %v", at(m, "env"))
 	}
+	if at(m, "env", "GELLEE_MEMORIES_BRANCH") != "releve/s1" || at(m, "env", "GELLEE_MACHINE") != "releve-s1" {
+		t.Errorf("env: %v", at(m, "env"))
+	}
 	for _, p := range []string{state, settings} {
 		if got := mode(t, p); got != 0o600 {
 			t.Errorf("%s: mode %v", p, got)
@@ -63,7 +68,7 @@ func TestSetupClaudeWritesStateSettingsAndSkill(t *testing.T) {
 
 func TestSetupClaudeWithoutStateWritesOnlyTheFirstRunState(t *testing.T) {
 	c := Config{Home: t.TempDir(), GelleeDir: "/opt/gellee"}
-	if err := SetupClaude(c, ws); err != nil {
+	if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(c.Home, ".claude.json")); err != nil {

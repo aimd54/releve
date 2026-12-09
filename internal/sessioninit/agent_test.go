@@ -35,20 +35,22 @@ func TestCommand(t *testing.T) {
 }
 
 func TestEnv(t *testing.T) {
-	claude := Config{Home: "/home/session", Agent: AgentClaude, StateRepo: "team/state"}
+	s := session.Session{Name: "s1"}
+	claude := Config{Home: "/home/session", Agent: AgentClaude, StateRepo: "team/state", MemoryRepo: "team/memories"}
 	switches := []string{"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "DISABLE_AUTOUPDATER=1", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
-	gellee := []string{"GELLEE_STATE=/home/session/state", "GELLEE_PROJECTS_ROOT=/home/session/projects"}
-	if got := Env(claude, ""); !slices.Equal(got, append(append([]string{}, gellee...), switches...)) {
+	if got := Env(claude, s, ""); !slices.Equal(got, append(claude.GelleeEnv(s), switches...)) {
 		t.Errorf("claude: %v", got)
 	}
-	noState := claude
-	noState.StateRepo = ""
-	if got := Env(noState, ""); !slices.Equal(got, switches) {
+	if !slices.Contains(Env(claude, s, ""), "GELLEE_MEMORIES_BRANCH=releve/s1") {
+		t.Error("claude: no memory branch")
+	}
+	noState := Config{Home: "/home/session", Agent: AgentClaude}
+	if got := Env(noState, s, ""); !slices.Equal(got, switches) {
 		t.Errorf("claude without state: %v", got)
 	}
 	oc := Config{Home: "/home/session", Agent: AgentOpencode}
 	want := []string{"OPENCODE_PASSWORD" + "=pw", "OPENCODE_DISABLE_MODELS_FETCH=1", "OPENCODE_DISABLE_AUTOUPDATE=1"}
-	if got := Env(oc, "pw"); !slices.Equal(got, want) {
+	if got := Env(oc, s, "pw"); !slices.Equal(got, want) {
 		t.Errorf("opencode: %v", got)
 	}
 }
