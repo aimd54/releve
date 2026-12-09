@@ -178,8 +178,8 @@ expect "session-init gets the profile's agent and interface" \
   "$st | $sess"' | [.env[] | select(.name == "RELEVE_AGENT" or .name == "RELEVE_INTERFACE") | .value] | join(",")' \
   "claude-code,remote-control"
 expect "session-init gets the identities and repositories" \
-  "$st | $sess"' | [.env[] | select(.name | test("^RELEVE_(FORGE_URL|STATE_REPO|STATE_BRANCH|AUTHOR_NAME|AUTHOR_EMAIL|COMMITTER_NAME|COMMITTER_EMAIL)$")) | .value] | join(",")' \
-  "https://forge.internal,team/state,main,Ada Example,ada@example.invalid,releve-agent,releve-agent@example.invalid"
+  "$st | $sess"' | [.env[] | select(.name | test("^RELEVE_(FORGE_URL|STATE_REPO|STATE_BRANCH|MEMORY_REPO|AUTHOR_NAME|AUTHOR_EMAIL|COMMITTER_NAME|COMMITTER_EMAIL)$")) | .value] | join(",")' \
+  "https://forge.internal,team/state,main,team/memories,Ada Example,ada@example.invalid,releve-agent,releve-agent@example.invalid"
 expect "a Claude session gets no model gateway" \
   "$st | $sess"' | .name + " " + ([.env[] | select(.name | test("^RELEVE_MODEL_"))] | length | tostring)' "session 0"
 expect "an opencode session gets its gateway, model and context, as integers" \

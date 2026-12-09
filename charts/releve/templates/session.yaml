@@ -142,6 +142,8 @@ spec:
               value: {{ $.Values.state.repository | quote }}
             - name: RELEVE_STATE_BRANCH
               value: {{ $.Values.state.branch | quote }}
+            - name: RELEVE_MEMORY_REPO
+              value: {{ $.Values.memory.repository | quote }}
             - name: RELEVE_AUTHOR_NAME
               value: {{ $.Values.author.name | quote }}
             - name: RELEVE_AUTHOR_EMAIL
