@@ -187,3 +187,17 @@ setup() {
   [ "$(store rev-parse releve/s1)" = "$joined" ]
   run ! grep -q 'warning: sessioninit: \(memory store\|gellee memories\)' "$BATS_TEST_TMPDIR/init.log"
 }
+
+@test "flush delivers a new memory to releve/<session> and leaves main alone" {
+  main=$(store rev-parse main)
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  printf 'learned\n' >"$(memory learned.md)"
+  printf -- '- [Learned](learned.md) - learned\n' >>"$(memory MEMORY.md)"
+  out=$(cd "$WS" && session-init flush)
+  [ "$(printf '%s' "$out" | jq -r '.gellee.memories.delivered')" = true ]
+  [ "$(store show releve/s1:team/app/learned.md)" = learned ]
+  [ "$(store rev-parse main)" = "$main" ]
+}

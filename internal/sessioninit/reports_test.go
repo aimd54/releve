@@ -14,6 +14,7 @@ import (
 
 	"github.com/aimd54/releve/internal/gittest"
 	"github.com/aimd54/releve/internal/report"
+	"github.com/aimd54/releve/internal/session"
 )
 
 // checkedOut is a session workspace on agent/x, pushed and clean.
@@ -173,12 +174,30 @@ func TestFlushRunsGelleeInTheWorkspace(t *testing.T) {
 	if !f.Configured || f.Gellee == nil || f.Problems() != nil {
 		t.Fatalf("flush = %+v, problems %q", f, f.Problems())
 	}
-	want := "flush\n--json\n--state\n" + c.Home + "/state\n--projects\n" + c.Home + "/projects\n--dir\n" + ws + "\n"
+	want := "flush\n--json\n--state\n" + c.Home + "/state\n--projects\n" + c.Home + "/projects\n--dir\n" + ws +
+		"\n--claude\n" + c.Home + "/.claude\n"
 	if got := readFile(t, filepath.Join(dir, "args")); got != want {
 		t.Errorf("args = %q\nwant   %q", got, want)
 	}
 	if got := strings.TrimSpace(readFile(t, filepath.Join(dir, "pwd"))); got != ws {
 		t.Errorf("ran in %s, want %s", got, ws)
+	}
+}
+
+func TestFlushNamesTheMemoryStore(t *testing.T) {
+	c, ws, dir := flushConfig(t)
+	c.MemoryRepo = "team/memories"
+	t.Setenv("STUB_OUT", gelleeDelivered)
+	if f := Flush(context.Background(), c); f.Problems() != nil {
+		t.Fatalf("problems %q", f.Problems())
+	}
+	s, err := session.Load(c.AnnotationsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "flush\n--json\n--dir\n" + ws + "\n" + strings.Join(c.MemoryFlags(s), "\n") + "\n"
+	if got := readFile(t, filepath.Join(dir, "args")); got != want {
+		t.Errorf("args = %q\nwant   %q", got, want)
 	}
 }
 

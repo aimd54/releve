@@ -69,9 +69,10 @@ func lines(s string) int {
 }
 
 // Flush runs gellee flush for the session's project and returns its
-// report: memories to the memory store, private files to the state
-// repository. A session without a state repository has nothing to
-// deliver.
+// report: memories to the session's branch of the memory store, private
+// files to the state repository. Every path is named, so nothing falls
+// back to gellee's environment. A session without a state repository
+// has nothing to deliver.
 func Flush(ctx context.Context, c Config) report.Flush {
 	if c.StateRepo == "" {
 		return report.Flush{}
@@ -83,8 +84,14 @@ func Flush(ctx context.Context, c Config) report.Flush {
 		return f
 	}
 	ws := c.Workspace(s)
-	cmd := exec.CommandContext(ctx, filepath.Join(c.GelleeDir, "bin", "gellee"), "flush", "--json", //nolint:gosec // an argument vector built here, no shell
-		"--state", c.StateDir(), "--projects", c.ProjectsRoot(), "--dir", ws)
+	args := []string{"flush", "--json"}
+	if c.MemoryRepo == "" {
+		args = append(args, "--state", c.StateDir(), "--projects", c.ProjectsRoot(), "--dir", ws,
+			"--claude", filepath.Join(c.Home, ".claude"))
+	} else {
+		args = append(append(args, "--dir", ws), c.MemoryFlags(s)...)
+	}
+	cmd := exec.CommandContext(ctx, filepath.Join(c.GelleeDir, "bin", "gellee"), args...) //nolint:gosec // an argument vector built here, no shell
 	cmd.Dir = ws
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
