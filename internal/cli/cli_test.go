@@ -27,6 +27,7 @@ const (
 	getAll      = "get " + res + " -l releve.aimd54.github.io/key -o json"
 	getPods     = "get pods -l agents.x-k8s.io/claim-uid -o json"
 	execIn      = "exec " + podName + " -c session -- "
+	deleteClaim = "delete " + res + " " + sessionName + " --wait=false"
 )
 
 // getByKey selects the claims of the harness checkout by its guard key.
