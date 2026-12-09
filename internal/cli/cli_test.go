@@ -56,7 +56,7 @@ type harness struct {
 }
 
 // newHarness is an App on a checkout <tmp>/work/app of team/app on
-// agent/x, with a fake kubectl and no real browser, dialer or port.
+// agent/x, with a fake kubectl and no real browser or port.
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -74,7 +74,6 @@ func newHarness(t *testing.T) *harness {
 		Stdout: h.stdout, Stderr: h.stderr, Poll: time.Millisecond,
 		Now:      func() time.Time { return now },
 		Browse:   func(u string) error { h.browsed = append(h.browsed, u); return nil },
-		Dial:     func(string) error { return nil },
 		FreePort: func() (int, error) { return 4242, nil },
 	}
 	return h

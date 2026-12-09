@@ -18,10 +18,11 @@ import (
 )
 
 // stub records its arguments and stdin in $STUB_DIR, prints $STUB_OUT
-// and $STUB_ERR and exits $STUB_CODE; with $STUB_SLEEP it sleeps instead.
+// and $STUB_ERR and exits $STUB_CODE; with $STUB_SLEEP it prints $STUB_OUT
+// and sleeps instead.
 const stub = `#!/bin/sh
 printf '%s\n' "$@" > "$STUB_DIR/args"
-if [ -n "$STUB_SLEEP" ]; then exec sleep "$STUB_SLEEP"; fi
+if [ -n "$STUB_SLEEP" ]; then printf '%s' "$STUB_OUT"; exec sleep "$STUB_SLEEP"; fi
 cat > "$STUB_DIR/stdin"
 printf '%s' "$STUB_OUT"
 printf '%s' "$STUB_ERR" >&2
@@ -127,7 +128,7 @@ func TestStartRunsUntilStopped(t *testing.T) {
 	bin, dir := stubKubectl(t)
 	t.Setenv("STUB_SLEEP", "30")
 	r := kube.Runner{Bin: bin, Stdout: io.Discard, Stderr: io.Discard}
-	p, err := r.Start(context.Background(), "port-forward", "pod/p", "1:2")
+	p, err := r.Start(context.Background(), "", "port-forward", "pod/p", "1:2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,5 +155,60 @@ func TestStartRunsUntilStopped(t *testing.T) {
 		t.Logf("kubectl stopped: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("kubectl still runs after Stop")
+	}
+}
+
+func closed(c <-chan struct{}, within time.Duration) bool {
+	select {
+	case <-c:
+		return true
+	case <-time.After(within):
+		return false
+	}
+}
+
+func TestStartIsReadyOnceItsOutputShowsTheLine(t *testing.T) {
+	bin, _ := stubKubectl(t)
+	t.Setenv("STUB_SLEEP", "30")
+	t.Setenv("STUB_OUT", "Forwarding from 127.0.0.1:4242 -> 4096\n")
+	var out bytes.Buffer
+	r := kube.Runner{Bin: bin, Stdout: &out, Stderr: io.Discard}
+	p, err := r.Start(context.Background(), "Forwarding from 127.0.0.1:4242 ", "port-forward", "pod/p", "4242:4096")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !closed(p.Ready(), 5*time.Second) {
+		t.Fatal("not ready after the line")
+	}
+	if closed(p.Exited(), 100*time.Millisecond) {
+		t.Fatal("exited before Stop")
+	}
+	p.Stop()
+	if !closed(p.Exited(), 5*time.Second) {
+		t.Fatal("still runs after Stop")
+	}
+	if out.String() != "Forwarding from 127.0.0.1:4242 -> 4096\n" {
+		t.Errorf("stdout = %q", out.String())
+	}
+}
+
+func TestStartThatExitsIsNeverReady(t *testing.T) {
+	bin, _ := stubKubectl(t)
+	t.Setenv("STUB_ERR", "Unable to listen on port 4242")
+	t.Setenv("STUB_CODE", "1")
+	r := kube.Runner{Bin: bin, Stdout: io.Discard, Stderr: io.Discard}
+	p, err := r.Start(context.Background(), "Forwarding from 127.0.0.1:4242 ", "port-forward", "pod/p", "4242:4096")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !closed(p.Exited(), 5*time.Second) {
+		t.Fatal("did not exit")
+	}
+	if closed(p.Ready(), 0) {
+		t.Error("ready without the line")
+	}
+	var e *kube.Error
+	if err := p.Wait(); !errors.As(err, &e) || e.Code != 1 {
+		t.Errorf("Wait = %v", err)
 	}
 }

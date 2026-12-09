@@ -29,11 +29,10 @@ type App struct {
 	Dir      string // the working directory, inside the checkout
 	Stdout   io.Writer
 	Stderr   io.Writer
-	Poll     time.Duration           // interval between checks while waiting
-	Now      func() time.Time        // for ages in list
-	Browse   func(url string) error  // opens a browser
-	Dial     func(addr string) error // checks that a local port answers
-	FreePort func() (int, error)     // picks a free local port
+	Poll     time.Duration          // interval between checks while waiting
+	Now      func() time.Time       // for ages in list
+	Browse   func(url string) error // opens a browser
+	FreePort func() (int, error)    // picks a free local port
 }
 
 // target is the session named, or else the session of the checkout's

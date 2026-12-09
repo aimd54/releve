@@ -15,8 +15,9 @@ import (
 
 // Result is what a matched call returns.
 type Result struct {
-	Out string
-	Err error
+	Out  string // Output's stdout; Start's process prints it
+	Err  error
+	Exit error // Start: the process exits at once with this error
 }
 
 // Call is one recorded call.
@@ -24,6 +25,7 @@ type Call struct {
 	Kind  string // "output", "interactive" or "start"
 	Args  []string
 	Stdin string
+	Ready string // Start's ready line
 }
 
 type rule struct {
@@ -69,10 +71,11 @@ func (f *Fake) Calls(prefix string) []Call {
 	return out
 }
 
-func (f *Fake) next(kind string, stdin []byte, args []string) Result {
+func (f *Fake) next(c Call) Result {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, Call{Kind: kind, Args: args, Stdin: string(stdin)})
+	f.calls = append(f.calls, c)
+	args := c.Args
 	line := strings.Join(args, " ")
 	for _, r := range f.rules {
 		if strings.HasPrefix(line, r.prefix) {
@@ -89,22 +92,33 @@ func (f *Fake) next(kind string, stdin []byte, args []string) Result {
 
 // Output answers from the rules.
 func (f *Fake) Output(_ context.Context, stdin []byte, args ...string) ([]byte, error) {
-	r := f.next("output", stdin, args)
+	r := f.next(Call{Kind: "output", Args: args, Stdin: string(stdin)})
 	return []byte(r.Out), r.Err
 }
 
 // Interactive answers from the rules; only the error is used.
 func (f *Fake) Interactive(_ context.Context, args ...string) error {
-	return f.next("interactive", nil, args).Err
+	return f.next(Call{Kind: "interactive", Args: args}).Err
 }
 
-// Start answers from the rules with a process that runs until stopped
-// or until ctx ends.
-func (f *Fake) Start(ctx context.Context, args ...string) (kube.Process, error) {
-	if r := f.next("start", nil, args); r.Err != nil {
+// Start answers from the rules with a process that prints the result's
+// Out and runs until stopped, until ctx ends, or at once with Exit.
+func (f *Fake) Start(ctx context.Context, ready string, args ...string) (kube.Process, error) {
+	r := f.next(Call{Kind: "start", Args: args, Ready: ready})
+	if r.Err != nil {
 		return nil, r.Err
 	}
-	p := &Process{done: make(chan struct{})}
+	p := &Process{ready: make(chan struct{}), done: make(chan struct{})}
+	for _, line := range strings.Split(r.Out, "\n") {
+		if ready == "" || (line != "" && strings.HasPrefix(line, ready)) {
+			close(p.ready)
+			break
+		}
+	}
+	if r.Exit != nil {
+		p.err = r.Exit
+		p.Stop()
+	}
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -117,18 +131,26 @@ func (f *Fake) Start(ctx context.Context, args ...string) (kube.Process, error) 
 
 // Process is the Fake's started command.
 type Process struct {
-	once sync.Once
-	done chan struct{}
+	once  sync.Once
+	ready chan struct{}
+	done  chan struct{}
+	err   error
 }
 
 // Wait returns once the process is stopped.
 func (p *Process) Wait() error {
 	<-p.done
-	return nil
+	return p.err
 }
 
 // Stop ends the process.
 func (p *Process) Stop() { p.once.Do(func() { close(p.done) }) }
+
+// Ready is closed when the process printed its ready line.
+func (p *Process) Ready() <-chan struct{} { return p.ready }
+
+// Exited is closed once the process ended.
+func (p *Process) Exited() <-chan struct{} { return p.done }
 
 // NotFound is kubectl's error for a missing object, what being the
 // resource and quoted name.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/aimd54/releve/internal/claim/claimtest"
+	"github.com/aimd54/releve/internal/kube"
 	"github.com/aimd54/releve/internal/kube/kubetest"
 )
 
@@ -35,7 +36,8 @@ func TestOpenForwardsToOpencodeAndOpensTheBrowser(t *testing.T) {
 	h := newHarness(t)
 	reachFixture(h, "opencode", "opencode-web")
 	h.fake.On(execIn+"session-init password", kubetest.Result{Out: `{"user":"opencode","password":"` + secret + `","port":4096}`})
-	h.fake.On("port-forward pod/" + podName + " --address=127.0.0.1 4242:4096")
+	h.fake.On("port-forward pod/"+podName+" --address=127.0.0.1 4242:4096",
+		kubetest.Result{Out: "Forwarding from 127.0.0.1:4242 -> 4096\n"})
 	ctx, cancel := context.WithCancel(context.Background())
 	h.app.Browse = func(u string) error {
 		h.browsed = append(h.browsed, u)
@@ -53,6 +55,42 @@ func TestOpenForwardsToOpencodeAndOpensTheBrowser(t *testing.T) {
 	}
 	if c := h.fake.Calls("port-forward"); len(c) != 1 || c[0].Kind != "start" {
 		t.Errorf("port-forward calls = %+v", c)
+	}
+	if strings.Contains(h.fullOrder(), secret) {
+		t.Errorf("a kubectl argument holds the password, calls\n%s", h.fullOrder())
+	}
+}
+
+func TestOpenRefusesWhenThePortForwardDoesNotListen(t *testing.T) {
+	h := newHarness(t)
+	reachFixture(h, "opencode", "opencode-web")
+	h.fake.On(execIn+"session-init password", kubetest.Result{Out: `{"user":"opencode","password":"` + secret + `","port":4096}`})
+	// kubectl could not bind the port, which another process holds and
+	// answers on.
+	h.fake.On("port-forward pod/"+podName+" --address=127.0.0.1 4242:4096", kubetest.Result{
+		Out:  "",
+		Exit: &kube.Error{Code: 1},
+	})
+	err := h.app.Open(context.Background(), OpenOptions{Name: sessionName})
+	if err == nil || !strings.Contains(err.Error(), "127.0.0.1:4242") {
+		t.Errorf("err = %v", err)
+	}
+	if strings.Contains(h.stdout.String(), secret) || len(h.browsed) != 0 {
+		t.Errorf("stdout = %q, browsed %v", h.stdout.String(), h.browsed)
+	}
+}
+
+func TestOpenRefusesAPasswordReportWithoutPasswordOrPort(t *testing.T) {
+	for _, out := range []string{`{}`, `{"user":"opencode","password":"` + secret + `"}`, `{"user":"opencode","port":4096}`} {
+		h := newHarness(t)
+		reachFixture(h, "opencode", "opencode-web")
+		h.fake.On(execIn+"session-init password", kubetest.Result{Out: out})
+		if err := h.app.Open(context.Background(), OpenOptions{Name: sessionName, NoBrowser: true}); err == nil {
+			t.Errorf("%s: no error", out)
+		}
+		if c := h.fake.Calls("port-forward"); len(c) != 0 {
+			t.Errorf("%s: port-forward calls = %+v", out, c)
+		}
 	}
 }
 

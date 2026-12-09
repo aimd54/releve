@@ -6,6 +6,7 @@
 package kube
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -24,14 +25,17 @@ type Kubectl interface {
 	// Interactive runs a command on the user's terminal.
 	Interactive(ctx context.Context, args ...string) error
 	// Start starts a command that runs until stopped, such as
-	// port-forward.
-	Start(ctx context.Context, args ...string) (Process, error)
+	// port-forward. Its process is ready once a line of its standard
+	// output begins with ready; an empty ready is ready at once.
+	Start(ctx context.Context, ready string, args ...string) (Process, error)
 }
 
 // Process is a command started by Start.
 type Process interface {
-	Wait() error // returns when the command exits
-	Stop()       // asks the command to exit
+	Wait() error             // returns when the command exits
+	Stop()                   // asks the command to exit
+	Ready() <-chan struct{}  // closed once the command printed its ready line
+	Exited() <-chan struct{} // closed once the command exited
 }
 
 // Error is a kubectl command that exited non-zero.
@@ -100,29 +104,62 @@ func (r Runner) Interactive(ctx context.Context, args ...string) error {
 	return nil
 }
 
-// Start starts kubectl, its output on Stdout and Stderr.
-func (r Runner) Start(ctx context.Context, args ...string) (Process, error) {
+// Start starts kubectl, its output copied to Stdout and Stderr, and
+// watches its standard output for the ready line.
+func (r Runner) Start(ctx context.Context, ready string, args ...string) (Process, error) {
 	cmd := r.command(ctx, args)
-	cmd.Stdout, cmd.Stderr = r.Stdout, r.Stderr
+	cmd.Stderr = r.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("kube: start kubectl: %w", err)
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("kube: start kubectl: %w", err)
 	}
-	return process{cmd: cmd, args: args}, nil
+	p := &process{cmd: cmd, ready: make(chan struct{}), done: make(chan struct{})}
+	if ready == "" {
+		close(p.ready)
+	}
+	out := r.Stdout
+	if out == nil {
+		out = io.Discard
+	}
+	go func() {
+		seen := ready == ""
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			fmt.Fprintln(out, sc.Text())
+			if !seen && strings.HasPrefix(sc.Text(), ready) {
+				seen = true
+				close(p.ready)
+			}
+		}
+		_, _ = io.Copy(out, stdout)
+		if err := cmd.Wait(); err != nil {
+			p.err = wrap(args, err, "")
+		}
+		close(p.done)
+	}()
+	return p, nil
 }
 
 type process struct {
-	cmd  *exec.Cmd
-	args []string
+	cmd   *exec.Cmd
+	ready chan struct{}
+	done  chan struct{}
+	err   error // set before done is closed
 }
 
-func (p process) Wait() error {
-	if err := p.cmd.Wait(); err != nil {
-		return wrap(p.args, err, "")
-	}
-	return nil
+func (p *process) Wait() error {
+	<-p.done
+	return p.err
 }
 
-func (p process) Stop() { _ = p.cmd.Process.Signal(os.Interrupt) }
+func (p *process) Stop() { _ = p.cmd.Process.Signal(os.Interrupt) }
+
+func (p *process) Ready() <-chan struct{} { return p.ready }
+
+func (p *process) Exited() <-chan struct{} { return p.done }
 
 func wrap(args []string, err error, stderr string) error {
 	var ee *exec.ExitError

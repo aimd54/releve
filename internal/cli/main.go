@@ -72,7 +72,7 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io
 	a := App{
 		Claims: claim.Client{K: kube.Runner{Bin: bin, Namespace: ns, Stdin: stdin, Stdout: stdout, Stderr: stderr}},
 		Dir:    dir, Stdout: stdout, Stderr: stderr, Poll: 2 * time.Second, Now: time.Now,
-		Browse: browse, Dial: dial, FreePort: freePort,
+		Browse: browse, FreePort: freePort,
 	}
 	return a.run(ctx, rest[0], rest[1:])
 }
@@ -144,14 +144,6 @@ func browse(url string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
-}
-
-func dial(addr string) error {
-	c, err := net.DialTimeout("tcp", addr, time.Second)
-	if err != nil {
-		return err
-	}
-	return c.Close()
 }
 
 func freePort() (int, error) {

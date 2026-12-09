@@ -155,8 +155,10 @@ func (c Client) ExecTTY(ctx context.Context, pod string, command ...string) erro
 }
 
 // PortForward forwards 127.0.0.1:local to remote in pod, until stopped.
+// The process is ready once kubectl reports it listens on the port.
 func (c Client) PortForward(ctx context.Context, pod string, local, remote int) (kube.Process, error) {
-	return c.K.Start(ctx, "port-forward", "pod/"+pod, "--address=127.0.0.1",
+	return c.K.Start(ctx, "Forwarding from 127.0.0.1:"+strconv.Itoa(local)+" ",
+		"port-forward", "pod/"+pod, "--address=127.0.0.1",
 		strconv.Itoa(local)+":"+strconv.Itoa(remote))
 }
 

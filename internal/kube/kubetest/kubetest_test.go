@@ -44,12 +44,43 @@ func TestFakeProcessStopsWithTheContext(t *testing.T) {
 	f := kubetest.New(t)
 	f.On("port-forward", kubetest.Result{})
 	ctx, cancel := context.WithCancel(context.Background())
-	p, err := f.Start(ctx, "port-forward", "pod/p")
+	p, err := f.Start(ctx, "", "port-forward", "pod/p")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cancel()
 	if err := p.Wait(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFakeProcessIsReadyOnlyOnItsLine(t *testing.T) {
+	f := kubetest.New(t)
+	f.On("port-forward pod/a", kubetest.Result{Out: "Forwarding from 127.0.0.1:1 -> 2\n"})
+	f.On("port-forward pod/b", kubetest.Result{Exit: kubetest.Exit(1)})
+	a, err := f.Start(context.Background(), "Forwarding from 127.0.0.1:1 ", "port-forward", "pod/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-a.Ready():
+	default:
+		t.Error("a is not ready")
+	}
+	a.Stop()
+	b, err := f.Start(context.Background(), "Forwarding from 127.0.0.1:1 ", "port-forward", "pod/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.Ready():
+		t.Error("b is ready")
+	case <-b.Exited():
+	}
+	if err := b.Wait(); err == nil {
+		t.Error("b exited without an error")
+	}
+	if c := f.Calls("port-forward pod/b"); len(c) != 1 || c[0].Ready != "Forwarding from 127.0.0.1:1 " {
+		t.Errorf("calls = %+v", c)
 	}
 }

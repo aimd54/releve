@@ -150,7 +150,7 @@ func TestExecAndPortForwardTargetTheSessionContainer(t *testing.T) {
 	if c := f.Calls("exec -it"); len(c) != 1 || c[0].Kind != "interactive" {
 		t.Errorf("ExecTTY calls = %+v", c)
 	}
-	if c := f.Calls("port-forward"); len(c) != 1 || c[0].Kind != "start" {
+	if c := f.Calls("port-forward"); len(c) != 1 || c[0].Kind != "start" || c[0].Ready != "Forwarding from 127.0.0.1:4242 " {
 		t.Errorf("PortForward calls = %+v", c)
 	}
 }

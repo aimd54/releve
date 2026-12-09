@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/aimd54/releve/internal/claim"
+	"github.com/aimd54/releve/internal/kube"
 	"github.com/aimd54/releve/internal/report"
 	"github.com/aimd54/releve/internal/sessioninit"
 )
 
-// forwardTimeout bounds the wait for a port-forward to answer.
+// forwardTimeout bounds the wait for a port-forward to listen.
 const forwardTimeout = 10 * time.Second
 
 // Attach opens the session's tmux terminal.
@@ -74,6 +75,9 @@ func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
 	if pw.Error != "" {
 		return errors.New(pw.Error)
 	}
+	if pw.Secret == "" || pw.Port <= 0 {
+		return fmt.Errorf("session-init password on %s reported no password or no port", pod.Name)
+	}
 	port := o.Port
 	if port == 0 {
 		p, err := a.FreePort()
@@ -87,14 +91,10 @@ func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
 		return err
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	deadline := time.Now().Add(forwardTimeout)
-	for a.Dial(addr) != nil {
-		if time.Now().After(deadline) || ctx.Err() != nil {
-			p.Stop()
-			_ = p.Wait()
-			return fmt.Errorf("the port-forward to %s did not answer on %s", pod.Name, addr)
-		}
-		time.Sleep(a.Poll)
+	if err := listening(ctx, p, pod.Name, addr); err != nil {
+		p.Stop()
+		_ = p.Wait()
+		return err
 	}
 	url := "http://" + addr + "/"
 	fmt.Fprintf(a.Stdout, "%s\nuser %s, password %s\nCtrl-C ends the port-forward\n", url, pw.User, pw.Secret)
@@ -111,4 +111,34 @@ func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
 		return err
 	}
 	return nil
+}
+
+// listening waits until kubectl reports that it listens on addr, so that
+// the password goes to no other listener; a port-forward that exited
+// first, or never reports, is an error.
+func listening(ctx context.Context, p kube.Process, pod, addr string) error {
+	ended := func() error {
+		msg := fmt.Sprintf("the port-forward to %s ended before it listened on %s", pod, addr)
+		if err := p.Wait(); err != nil {
+			msg += ": " + err.Error()
+		}
+		return errors.New(msg)
+	}
+	t := time.NewTimer(forwardTimeout)
+	defer t.Stop()
+	select {
+	case <-p.Ready():
+	case <-p.Exited():
+		return ended()
+	case <-t.C:
+		return fmt.Errorf("the port-forward to %s did not listen on %s", pod, addr)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-p.Exited():
+		return ended()
+	default:
+		return nil
+	}
 }
