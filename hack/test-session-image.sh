@@ -31,6 +31,12 @@ for image in "$claude_image" "$opencode_image"; do
   version=$(run "$image" mise --version)
   case $version in *2026.12.5*) ;; *) fail "$image has mise $version, want 2026.12.5" ;; esac
   run "$image" test -f /opt/gellee/skills/handoff/SKILL.md || fail "$image lacks gellee's /handoff skill"
+  out=$(run "$image" gellee flush 2>&1 || true)
+  case $out in
+  *"GELLEE_STATE is required"*) ;;
+  *) fail "$image: gellee has no flush, want v0.4.0: $out" ;;
+  esac
+  run "$image" test -f /opt/gellee/opencode/gellee-status.ts || fail "$image lacks gellee's opencode plugin"
   out=$(docker run --rm "$image" 2>&1 || true)
   case $out in
   *RELEVE_ANNOTATIONS*) ;;
@@ -41,4 +47,4 @@ version=$(run "$claude_image" claude --version)
 case $version in 2.1.337*) ;; *) fail "claude is $version, want 2.1.337" ;; esac
 version=$(run "$opencode_image" opencode --version)
 case $version in *2.4.5*) ;; *) fail "opencode is $version, want 2.4.5" ;; esac
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337, opencode 2.4.5, mise, gellee"
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337, opencode 2.4.5, mise, gellee v0.4.0 and its opencode plugin"

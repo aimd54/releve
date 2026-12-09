@@ -11,9 +11,9 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/session-init ./cmd/session-init
 
-# gellee v0.3.0, by commit; its binary embeds the dashboard's build.
+# gellee v0.4.0, by commit; its binary embeds the dashboard's build.
 FROM node:26.12.1-bookworm-slim@sha256:88e480776c6149ff1d098cd304f44bf18057fb5d284a3329b78162d29821e28c AS gellee-web
-ADD https://github.com/aimd54/gellee.git#608eae6314a662b2fc6990446ac7120b43ed41b2 /src
+ADD https://github.com/aimd54/gellee.git#2e34e30756c5c8945916494e55b8679597ad5c72 /src
 WORKDIR /src/web
 RUN npm ci && npm run build
 
@@ -41,6 +41,7 @@ ADD --chmod=0755 --checksum=sha256:144e9d71401f86e975375a1b466e8ee419f2e0c3f7a5d
 COPY --from=gellee-web /src/bin/ /opt/gellee/bin/
 COPY --from=gellee-web /src/lib/ /opt/gellee/lib/
 COPY --from=gellee-web /src/skills/ /opt/gellee/skills/
+COPY --from=gellee-web /src/opencode/gellee-status.ts /opt/gellee/opencode/gellee-status.ts
 COPY --from=gellee /out/gellee /opt/gellee/bin/gellee
 COPY --from=build /out/session-init /usr/local/bin/session-init
 ENV HOME=/home/session \
