@@ -7,6 +7,7 @@
 package sessioninit
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -39,6 +40,7 @@ type Config struct {
 	GateURL         string // push gate base URL, no trailing slash
 	StateRepo       string // gellee's state repository, owner/name; empty for none
 	StateBranch     string // its branch
+	MemoryRepo      string // the memory store, owner/name; empty for none
 	AuthorName      string // the user, author of the session's commits
 	AuthorEmail     string
 	CommitterName   string // the forge account, their committer
@@ -68,6 +70,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		GateURL:         strings.TrimSuffix(orDefault(getenv("RELEVE_GATE_URL"), "http://127.0.0.1:8099"), "/"),
 		StateRepo:       getenv("RELEVE_STATE_REPO"),
 		StateBranch:     orDefault(getenv("RELEVE_STATE_BRANCH"), "main"),
+		MemoryRepo:      getenv("RELEVE_MEMORY_REPO"),
 		AuthorName:      getenv("RELEVE_AUTHOR_NAME"),
 		AuthorEmail:     getenv("RELEVE_AUTHOR_EMAIL"),
 		CommitterName:   getenv("RELEVE_COMMITTER_NAME"),
@@ -149,6 +152,14 @@ func (c Config) validate() error {
 	if !refRe.MatchString(c.StateBranch) || strings.HasPrefix(c.StateBranch, "-") {
 		return fmt.Errorf("sessioninit: invalid RELEVE_STATE_BRANCH %q", c.StateBranch)
 	}
+	if c.MemoryRepo != "" {
+		if !session.ValidRepository(c.MemoryRepo) {
+			return fmt.Errorf("sessioninit: invalid RELEVE_MEMORY_REPO %q: want owner/name", c.MemoryRepo)
+		}
+		if c.StateRepo == "" {
+			return errors.New("sessioninit: RELEVE_MEMORY_REPO needs RELEVE_STATE_REPO: gellee finds the projects through it")
+		}
+	}
 	if err := checkIdent("RELEVE_AUTHOR", c.AuthorName, c.AuthorEmail); err != nil {
 		return err
 	}
@@ -201,6 +212,42 @@ func (c Config) ProjectsRoot() string { return filepath.Join(c.Home, "projects")
 
 // StateDir is the checkout of gellee's state repository.
 func (c Config) StateDir() string { return filepath.Join(c.Home, "state") }
+
+// MemoryDir is the checkout of the memory store.
+func (c Config) MemoryDir() string { return filepath.Join(c.Home, "memories") }
+
+// MemoryBranch is the only branch of the memory store a session pushes,
+// the one the push gate accepts.
+func MemoryBranch(s session.Session) string { return "releve/" + s.Name }
+
+// Machine names the session in the memory store. It depends on the
+// session name only, so every session on one repository and branch is
+// the same machine.
+func Machine(s session.Session) string { return "releve-" + s.Name }
+
+// GelleeEnv is gellee's environment for s: the state repository and the
+// projects root, and with a memory store its checkout, branch and
+// machine. It is empty without a state repository.
+func (c Config) GelleeEnv(s session.Session) []string {
+	if c.StateRepo == "" {
+		return nil
+	}
+	env := []string{"GELLEE_STATE=" + c.StateDir(), "GELLEE_PROJECTS_ROOT=" + c.ProjectsRoot()}
+	if c.MemoryRepo != "" {
+		env = append(env, "GELLEE_MEMORIES="+c.MemoryDir(), "GELLEE_MEMORIES_BRANCH="+MemoryBranch(s),
+			"GELLEE_MACHINE="+Machine(s))
+	}
+	return env
+}
+
+// MemoryFlags names every path and name gellee's memory commands use:
+// left out, each falls back to a GELLEE_ variable or to ~/.claude.
+func (c Config) MemoryFlags(s session.Session) []string {
+	return []string{
+		"--store", c.MemoryDir(), "--state", c.StateDir(), "--projects", c.ProjectsRoot(),
+		"--claude", filepath.Join(c.Home, ".claude"), "--machine", Machine(s), "--branch", MemoryBranch(s),
+	}
+}
 
 // Workspace is the checkout of s's repository, at its gellee project
 // path, so that gellee finds the project's status and private files.

@@ -4,6 +4,7 @@
 package sessioninit
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +129,51 @@ func TestConfigPaths(t *testing.T) {
 		if p[0] != p[1] {
 			t.Errorf("got %s, want %s", p[0], p[1])
 		}
+	}
+}
+
+func TestConfigFromEnvMemoryRepo(t *testing.T) {
+	c, err := ConfigFromEnv(testEnv(map[string]string{"RELEVE_MEMORY_REPO": "team/memories"}))
+	if err != nil || c.MemoryRepo != "team/memories" || c.MemoryDir() != "/home/session/memories" {
+		t.Fatalf("config = %+v, %v", c, err)
+	}
+	for name, over := range map[string]map[string]string{
+		"not owner/name":      {"RELEVE_MEMORY_REPO": "memories"},
+		"no state repository": {"RELEVE_MEMORY_REPO": "team/memories", "RELEVE_STATE_REPO": ""},
+	} {
+		if _, err := ConfigFromEnv(testEnv(over)); err == nil || !strings.Contains(err.Error(), "RELEVE_MEMORY_REPO") {
+			t.Errorf("%s: err = %v, want one naming RELEVE_MEMORY_REPO", name, err)
+		}
+	}
+}
+
+func TestGelleeEnv(t *testing.T) {
+	s := session.Session{Name: "app-x-0123abcd"}
+	c := Config{Home: "/home/session", StateRepo: "team/state", MemoryRepo: "team/memories"}
+	want := []string{
+		"GELLEE_STATE=/home/session/state", "GELLEE_PROJECTS_ROOT=/home/session/projects",
+		"GELLEE_MEMORIES=/home/session/memories", "GELLEE_MEMORIES_BRANCH=releve/app-x-0123abcd",
+		"GELLEE_MACHINE=releve-app-x-0123abcd",
+	}
+	if got := c.GelleeEnv(s); !slices.Equal(got, want) {
+		t.Errorf("with a store: %q", got)
+	}
+	c.MemoryRepo = ""
+	if got := c.GelleeEnv(s); !slices.Equal(got, want[:2]) {
+		t.Errorf("without a store: %q", got)
+	}
+	c.StateRepo = ""
+	if got := c.GelleeEnv(s); got != nil {
+		t.Errorf("without a state repository: %q", got)
+	}
+}
+
+func TestMemoryFlagsNameEveryPath(t *testing.T) {
+	s := session.Session{Name: "s1"}
+	c := Config{Home: "/home/session", StateRepo: "team/state", MemoryRepo: "team/memories"}
+	want := "--store /home/session/memories --state /home/session/state --projects /home/session/projects " +
+		"--claude /home/session/.claude --machine releve-s1 --branch releve/s1"
+	if got := strings.Join(c.MemoryFlags(s), " "); got != want {
+		t.Errorf("flags = %q\nwant    %q", got, want)
 	}
 }
