@@ -88,6 +88,10 @@ func TestSetupOpencodeKeepsItsPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plugin := filepath.Join(c.Home, ".config", "opencode", "plugins", "gellee-status.ts")
+	if got, err := os.Readlink(plugin); err != nil || got != "/opt/gellee/opencode/gellee-status.ts" {
+		t.Errorf("plugin link: %q, %v", got, err)
+	}
 	p2, err := SetupOpencode(c)
 	if err != nil {
 		t.Fatal(err)

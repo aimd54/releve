@@ -4,6 +4,7 @@
 package sessioninit
 
 import (
+	"path/filepath"
 	"strconv"
 
 	"github.com/aimd54/releve/internal/session"
@@ -41,6 +42,9 @@ func Env(c Config, s session.Session, password string) []string {
 	case AgentOpencode:
 		env = append(env, "OPENCODE_PASSWORD"+"="+password,
 			"OPENCODE_DISABLE_MODELS_FETCH=1", "OPENCODE_DISABLE_AUTOUPDATE=1")
+		if c.StateRepo != "" {
+			env = append(env, "GELLEE_SESSION_START="+filepath.Join(c.GelleeDir, "bin", "gellee-session-start"))
+		}
 	}
 	return env
 }

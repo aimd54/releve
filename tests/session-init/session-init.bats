@@ -137,6 +137,12 @@ setup() {
   [ "$(jq -r '.providers.releve.settings.baseURL' "$cfg")" = http://gateway.invalid:8080/v1 ]
   [ "$(jq -r '.providers.releve.models.default.modelID' "$cfg")" = local/qwen ]
   [ -f "$HOME/.claude/skills/handoff/SKILL.md" ]
+  [ "$(readlink "$HOME/.config/opencode/plugins/gellee-status.ts")" = /opt/gellee/opencode/gellee-status.ts ]
+  [ -f /opt/gellee/opencode/gellee-status.ts ]
+  grep -qx 'env: GELLEE_SESSION_START=/opt/gellee/bin/gellee-session-start' "$RELEVE_STUB_LOG"
+  [ "$(cat "$HOME/.claude/CLAUDE.md")" = 'global rules' ]
+  out=$(GELLEE_STATE=$HOME/state GELLEE_PROJECTS_ROOT=$HOME/projects gellee-session-start --text --dir "$WS")
+  printf '%s' "$out" | grep -q 'Start with Task 1\.'
   stop_init
   : >"$RELEVE_STUB_LOG"
   start_init

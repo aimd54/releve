@@ -53,4 +53,8 @@ func TestEnv(t *testing.T) {
 	if got := Env(oc, s, "pw"); !slices.Equal(got, want) {
 		t.Errorf("opencode: %v", got)
 	}
+	ocState := Config{Home: "/home/session", Agent: AgentOpencode, StateRepo: "team/state", GelleeDir: "/opt/gellee"}
+	if !slices.Contains(Env(ocState, s, "pw"), "GELLEE_SESSION_START=/opt/gellee/bin/gellee-session-start") {
+		t.Errorf("opencode with state: %v", Env(ocState, s, "pw"))
+	}
 }

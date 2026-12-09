@@ -67,6 +67,9 @@ func SetupOpencode(c Config) (string, error) {
 		if err := linkSkill(c); err != nil {
 			return "", err
 		}
+		if err := linkPlugin(c); err != nil {
+			return "", err
+		}
 	}
 	return password(c.OpencodePasswordFile())
 }
@@ -114,15 +117,25 @@ func updateFile(path string, edit func([]byte) ([]byte, error)) error {
 // linkSkill links gellee's /handoff skill into ~/.claude/skills, where
 // both agents read skills.
 func linkSkill(c Config) error {
-	dir := filepath.Join(c.Home, ".claude", "skills")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	return linkOnce(filepath.Join(c.GelleeDir, "skills", "handoff"), filepath.Join(c.Home, ".claude", "skills", "handoff"))
+}
+
+// linkPlugin links gellee's opencode plugin into opencode's global
+// plugins, so every request carries the project's status.
+func linkPlugin(c Config) error {
+	return linkOnce(filepath.Join(c.GelleeDir, "opencode", "gellee-status.ts"),
+		filepath.Join(c.Home, ".config", "opencode", "plugins", "gellee-status.ts"))
+}
+
+// linkOnce makes link point to target unless something is already there.
+func linkOnce(target, link string) error {
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
 		return fmt.Errorf("sessioninit: %w", err)
 	}
-	link := filepath.Join(dir, "handoff")
 	if _, err := os.Lstat(link); err == nil {
 		return nil
 	}
-	if err := os.Symlink(filepath.Join(c.GelleeDir, "skills", "handoff"), link); err != nil {
+	if err := os.Symlink(target, link); err != nil {
 		return fmt.Errorf("sessioninit: %w", err)
 	}
 	return nil
