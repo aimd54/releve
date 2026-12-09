@@ -83,11 +83,17 @@ every start of the pod it:
    a branch the forge does not have starts from the default branch;
 4. when the profile names a state repository, clones gellee's state
    repository, or brings it up to date, and links the project's private
-   files into the workspace;
+   files into the workspace; with a memory store, clones it and, on the
+   clone's first start, joins it with `gellee memories adopt --apply`:
+   the store's rules file becomes `~/.claude/CLAUDE.md`, the project's
+   memories reach Claude's memory directory, and the join is pushed to
+   `releve/<session>`, the machine named `releve-<session>`;
 5. sets up the agent: for Claude Code, the first-run state and, with a
-   state repository, gellee's hooks and its `/handoff` skill; for
-   opencode, its configuration, with the model gateway as its only
-   provider, the same skill, and a server password generated once, in
+   state repository, gellee's hooks and its `/handoff` skill, with the
+   store, branch and machine in their environment; for opencode, its
+   configuration, with the model gateway as its only provider, the same
+   skill, gellee's plugin that adds the project's status to every
+   request, and a server password generated once, in
    `~/.config/releve/opencode-password`;
 6. runs `mise install` when the project has a `mise.toml`;
 7. for Claude Code, waits for a login, then continues the workspace's
@@ -97,8 +103,11 @@ every start of the pod it:
 
 On SIGTERM or SIGINT it stops tmux and exits 0.
 
-The memory store is not read or written in a session yet, and opencode
-gets no status at session start; both wait for changes to gellee.
+`session-init flush`, which `releve stop` runs, delivers the memories to
+`releve/<session>` and the private files to the state repository. Both
+`gellee memories adopt` and `gellee flush` are given the store, the
+state repository, the projects root, Claude's directory, the machine and
+the branch as flags, so neither falls back to an environment variable.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -108,6 +117,7 @@ gets no status at session start; both wait for changes to gellee.
 | `RELEVE_FORGE_URL` | The forge's base URL | required |
 | `RELEVE_GATE_URL` | The push gate's base URL | `http://127.0.0.1:8099` |
 | `RELEVE_STATE_REPO`, `RELEVE_STATE_BRANCH` | gellee's state repository, `owner/name`, and its branch | none, `main` |
+| `RELEVE_MEMORY_REPO` | The memory store, `owner/name`; needs `RELEVE_STATE_REPO` | none |
 | `RELEVE_AUTHOR_NAME`, `RELEVE_AUTHOR_EMAIL` | The author of the session's commits | required |
 | `RELEVE_COMMITTER_NAME`, `RELEVE_COMMITTER_EMAIL` | Their committer, the forge account | required |
 | `RELEVE_MODEL_GATEWAY`, `RELEVE_MODEL_NAME` | opencode: the OpenAI-compatible base URL and the model's id there | required for opencode |
