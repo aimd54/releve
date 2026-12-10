@@ -207,9 +207,27 @@ expect "the gate holds the forge credential, read-only" \
 expect "the credential volume maps the Secret's key to the token file" \
   "$st | $pod"' | .volumes[] | select(.name == "forge-credential") | .secret.secretName + " " + .secret.items[0].key + " " + .secret.items[0].path + " " + (.secret.defaultMode | tostring)' \
   "releve-forge token token 288"
+expect "the gate mounts the forge's CA, read-only" \
+  "$st | $gate"' | .volumeMounts[] | select(.name == "forge-ca") | .mountPath + " " + (.readOnly | tostring)' \
+  "/etc/releve-gate/forge-ca true"
+expect "the CA volume maps the ConfigMap's key to ca.crt" \
+  "$st | $pod"' | .volumes[] | select(.name == "forge-ca") | .configMap.name + " " + .configMap.items[0].key + " " + .configMap.items[0].path' \
+  "forge-ca ca.crt ca.crt"
+expect "the agent's container does not mount the forge's CA" \
+  "$st | $sess"' | [.volumeMounts[] | select(.name == "forge-ca")] | length' "0"
+yq 'del(.forge.caConfigMap)' "$values" > "$out/noca-values.yaml"
+helm template releve "$chart" --namespace "$namespace" -f "$out/noca-values.yaml" > "$out/noca.yaml"
+got=$(yq ea "$st | $gate"' | [.env[] | select(.name == "GIT_SSL_CAINFO")] | length' "$out/noca.yaml")
+got=$got,$(yq ea "$st | $pod"' | [.volumes[] | select(.name == "forge-ca")] | length' "$out/noca.yaml")
+if [ "$got" = "0,0" ]; then
+  echo "ok   without a CA ConfigMap the gate gets no CA"
+else
+  echo "FAIL without a CA ConfigMap the gate gets no CA: got $got, want 0,0"
+  fails=$((fails + 1))
+fi
 expect "the gate's configuration" \
   "$st | $gate"' | [.env[] | .name + "=" + .value] | join(",")' \
-  "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/token,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories"
+  "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/token,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories,GIT_SSL_CAINFO=/etc/releve-gate/forge-ca/ca.crt"
 expect "the gate runs as its own user on a read-only root" \
   "$st | $gate"' | .securityContext | [(.runAsUser | tostring), (.readOnlyRootFilesystem | tostring)] | join(",")' "65532,true"
 expect "both containers read the annotations file" \
@@ -251,6 +269,7 @@ expect "warm pods: one by default, none when the profile asks" \
   "opus-claude=1,probe=1,qwen-opencode=0"
 refuse "a profile with no image for its agent" "profile opus-claude: no session image" \
   'images.session={"claudeCode":""}'
+refuse "a CA ConfigMap without a key" "caConfigMap" 'forge.caConfigMap={"name":"forge-ca"}'
 
 # RBAC and the namespace (Task 5).
 role='select(.kind == "Role" and .metadata.name == "releve-session-user")'

@@ -23,6 +23,12 @@ forge:
   credentialSecret:
     name: releve-forge
     key: token
+  # A ConfigMap holding the CA that signed the forge's certificate, for
+  # a forge behind a private CA: its name and key. Mounted into the
+  # push gate's container only.
+  # caConfigMap:
+  #   name: forge-ca
+  #   key: ca.crt
   # NetworkPolicy egress rules (to, ports) that reach the forge from a
   # session pod.
   egress: []

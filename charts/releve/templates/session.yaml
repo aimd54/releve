@@ -101,6 +101,10 @@ spec:
               value: {{ $.Values.state.branch | quote }}
             - name: GATE_MEMORY_REPO
               value: {{ $.Values.memory.repository | quote }}
+            {{- if $.Values.forge.caConfigMap }}
+            - name: GIT_SSL_CAINFO
+              value: /etc/releve-gate/forge-ca/ca.crt
+            {{- end }}
           resources:
             requests:
               cpu: 50m
@@ -126,6 +130,11 @@ spec:
             - name: forge-credential
               mountPath: /etc/releve-gate/credential
               readOnly: true
+            {{- if $.Values.forge.caConfigMap }}
+            - name: forge-ca
+              mountPath: /etc/releve-gate/forge-ca
+              readOnly: true
+            {{- end }}
       containers:
         - name: session
           image: {{ include "releve.sessionImage" (dict "root" $ "name" $name "profile" $p) }}
@@ -210,6 +219,14 @@ spec:
             items:
               - key: {{ $.Values.forge.credentialSecret.key }}
                 path: token
+        {{- with $.Values.forge.caConfigMap }}
+        - name: forge-ca
+          configMap:
+            name: {{ .name }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- end }}
         {{- range $i, $s := $p.secrets }}
         - name: secret-{{ $i }}
           secret:

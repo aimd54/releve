@@ -37,6 +37,7 @@ Once:
 | `images.gate`, `images.proxy` | Push gate and proxy images, by digest |
 | `forge.url`, `forge.user` | The forge (https) and the sessions' account |
 | `forge.credentialSecret` | Secret and key holding the account's token, created by hand |
+| `forge.caConfigMap` | ConfigMap name and key of the CA that signed the forge's certificate, for a forge behind a private CA; mounted into the push gate only |
 | `forge.egress` | NetworkPolicy egress rules that reach the forge |
 | `author`, `committer` | Name and email of the user and of the account |
 | `state.repository`, `state.branch` | gellee's state repository |

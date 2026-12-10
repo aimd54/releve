@@ -13,6 +13,9 @@ images:
 forge:
   url: https://forge.internal
   user: releve-agent
+  caConfigMap:
+    name: forge-ca
+    key: ca.crt
   egress:
     - to:
         - ipBlock:
