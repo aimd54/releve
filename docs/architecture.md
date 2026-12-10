@@ -212,3 +212,12 @@ volume follow through owner references.
 local registry, Agent Sandbox, Forgejo on https behind a CA made for
 the run, the chart with a stub agent, and `releve start`, `open` and
 `stop` against them. CI runs it on every code change.
+
+The same run checks the session's confinement: no forge credential and
+no service account token in the agent's container; the push gate's
+refusals, with every branch on the forge unchanged after each; the
+forge's own refusal of the account outside `agent/`; direct egress
+timing out where a control pod outside any policy gets through; the
+proxy taking a listed host and refusing the rest; a session user's
+rules matching the Role; and flush rebasing the state repository
+through the gate.
