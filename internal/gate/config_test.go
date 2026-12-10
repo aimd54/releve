@@ -136,3 +136,63 @@ func TestConfigFromEnvForgeScheme(t *testing.T) {
 		})
 	}
 }
+
+func appEnv(over map[string]string) func(string) string {
+	m := map[string]string{
+		"GATE_TOKEN_FILE":             "",
+		"GATE_FORGE_USER":             "",
+		"GATE_FORGE_URL":              "https://github.com",
+		"GATE_GITHUB_APP_ID":          "7",
+		"GATE_GITHUB_INSTALLATION_ID": "42",
+		"GATE_GITHUB_APP_KEY_FILE":    "/etc/releve-gate/credential/credential",
+	}
+	for k, v := range over {
+		m[k] = v
+	}
+	return getenv(m)
+}
+
+func TestConfigFromEnvAppMode(t *testing.T) {
+	c, err := gate.ConfigFromEnv(appEnv(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AppMode() || c.APIURL != "https://api.github.com" {
+		t.Fatalf("AppMode=%v APIURL=%q", c.AppMode(), c.APIURL)
+	}
+	f := c.ForgeConfig()
+	if f.AppMode() || f.TokenFile != "/var/lib/releve-gate/app-token" || f.ForgeUser != gate.AppTokenUser {
+		t.Fatalf("ForgeConfig = %+v", f)
+	}
+	if _, err := gate.ConfigFromEnv(func(k string) string {
+		for _, e := range f.Environ() {
+			if name, v, _ := strings.Cut(e, "="); name == k {
+				return v
+			}
+		}
+		return ""
+	}); err != nil {
+		t.Fatalf("the hook cannot read the forge configuration back: %v", err)
+	}
+}
+
+func TestConfigFromEnvAppModeRefusals(t *testing.T) {
+	for name, over := range map[string]map[string]string{
+		"token file as well":   {"GATE_TOKEN_FILE": "/etc/releve-gate/token"},
+		"forge user":           {"GATE_FORGE_USER": "releve-bot"},
+		"no app id":            {"GATE_GITHUB_APP_ID": ""},
+		"app id not a number":  {"GATE_GITHUB_APP_ID": "seven"},
+		"no installation":      {"GATE_GITHUB_INSTALLATION_ID": ""},
+		"installation 0x2a":    {"GATE_GITHUB_INSTALLATION_ID": "0x2a"},
+		"relative key file":    {"GATE_GITHUB_APP_KEY_FILE": "key.pem"},
+		"api over http":        {"GATE_GITHUB_API_URL": "http://api.github.com"},
+		"api with credentials": {"GATE_GITHUB_API_URL": "https://u:p@api.github.com"},
+		"forge over http":      {"GATE_FORGE_URL": "http://github.com"},
+		"two owners":           {"GATE_MEMORY_REPO": "other/memories"},
+		"app id without key":   {"GATE_GITHUB_APP_KEY_FILE": "", "GATE_TOKEN_FILE": "/etc/releve-gate/token", "GATE_FORGE_USER": "releve-bot"},
+	} {
+		if _, err := gate.ConfigFromEnv(appEnv(over)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

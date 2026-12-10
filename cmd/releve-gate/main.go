@@ -32,7 +32,19 @@ func main() {
 	if err := gate.PrepareHooks(cfg.HooksDir, self); err != nil {
 		log.Fatal(err)
 	}
-	h, err := gate.NewHandler(cfg)
+	var tokens *gate.AppTokens
+	if cfg.AppMode() {
+		key, err := gate.LoadAppKey(cfg.AppKeyFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		tokens = &gate.AppTokens{
+			APIURL: cfg.APIURL, AppID: cfg.AppID, InstallationID: cfg.InstallationID, Key: key,
+			File: cfg.AppTokenFile(), Client: &http.Client{Timeout: 30 * time.Second},
+			Now: time.Now, Margin: 10 * time.Minute,
+		}
+	}
+	h, err := gate.NewHandler(cfg, tokens)
 	if err != nil {
 		log.Fatal(err)
 	}

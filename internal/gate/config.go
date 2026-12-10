@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/aimd54/releve/internal/session"
@@ -29,6 +30,11 @@ type Config struct {
 	StateRepo       string // owner/name of gellee's state repository
 	StateBranch     string // the state repository's branch
 	MemoryRepo      string // owner/name of the memory store
+
+	AppID          string // GitHub App id; app mode when AppKeyFile is set
+	InstallationID string // the app's installation on the repositories' owner
+	AppKeyFile     string // the app's private key
+	APIURL         string // GitHub's REST API
 }
 
 var envNames = []struct {
@@ -45,6 +51,10 @@ var envNames = []struct {
 	{"GATE_STATE_REPO", func(c *Config) *string { return &c.StateRepo }},
 	{"GATE_STATE_BRANCH", func(c *Config) *string { return &c.StateBranch }},
 	{"GATE_MEMORY_REPO", func(c *Config) *string { return &c.MemoryRepo }},
+	{"GATE_GITHUB_APP_ID", func(c *Config) *string { return &c.AppID }},
+	{"GATE_GITHUB_INSTALLATION_ID", func(c *Config) *string { return &c.InstallationID }},
+	{"GATE_GITHUB_APP_KEY_FILE", func(c *Config) *string { return &c.AppKeyFile }},
+	{"GATE_GITHUB_API_URL", func(c *Config) *string { return &c.APIURL }},
 }
 
 // ConfigFromEnv reads and validates the configuration.
@@ -97,7 +107,87 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if !session.ValidRepository(c.MemoryRepo) {
 		return Config{}, fmt.Errorf("gate: GATE_MEMORY_REPO must be owner/name, got %q", c.MemoryRepo)
 	}
+	if err := c.checkApp(); err != nil {
+		return Config{}, err
+	}
 	return c, nil
+}
+
+// AppMode reports whether the gate mints GitHub App tokens.
+func (c Config) AppMode() bool { return c.AppKeyFile != "" }
+
+// AppTokenFile is where the gate keeps the current minted token, beside
+// the mirrors and outside what git http-backend serves.
+func (c Config) AppTokenFile() string { return filepath.Join(filepath.Dir(c.Root), "app-token") }
+
+// ForgeConfig is the configuration the mirrors and the hook use to reach
+// the forge: in app mode, the minted token's file and user in place of
+// the app's settings.
+func (c Config) ForgeConfig() Config {
+	if !c.AppMode() {
+		return c
+	}
+	f := c
+	f.AppID, f.InstallationID, f.AppKeyFile, f.APIURL = "", "", "", ""
+	f.TokenFile, f.ForgeUser = c.AppTokenFile(), AppTokenUser
+	return f
+}
+
+func (c *Config) checkApp() error {
+	if !c.AppMode() {
+		if c.AppID != "" || c.InstallationID != "" || c.APIURL != "" {
+			return errors.New("gate: GATE_GITHUB_APP_ID, GATE_GITHUB_INSTALLATION_ID and GATE_GITHUB_API_URL need GATE_GITHUB_APP_KEY_FILE")
+		}
+		return nil
+	}
+	if c.TokenFile != "" || c.ForgeUser != "" {
+		return errors.New("gate: GATE_TOKEN_FILE and GATE_FORGE_USER are not used with a GitHub App")
+	}
+	if !filepath.IsAbs(c.AppKeyFile) {
+		return errors.New("gate: GATE_GITHUB_APP_KEY_FILE must be an absolute path")
+	}
+	for _, v := range []struct{ name, value string }{
+		{"GATE_GITHUB_APP_ID", c.AppID}, {"GATE_GITHUB_INSTALLATION_ID", c.InstallationID},
+	} {
+		if _, err := strconv.ParseUint(v.value, 10, 64); err != nil {
+			return fmt.Errorf("gate: %s must be a decimal number, got %q", v.name, v.value)
+		}
+	}
+	if c.APIURL == "" {
+		c.APIURL = "https://api.github.com"
+	}
+	for _, v := range []struct{ name, value string }{
+		{"GATE_FORGE_URL", c.ForgeURL}, {"GATE_GITHUB_API_URL", c.APIURL},
+	} {
+		if err := checkCredentialURL(v.name, v.value); err != nil {
+			return err
+		}
+	}
+	so, _, _ := strings.Cut(c.StateRepo, "/")
+	mo, _, _ := strings.Cut(c.MemoryRepo, "/")
+	if so != mo {
+		return fmt.Errorf("gate: with a GitHub App, the state repository and the memory store must have one owner, got %s and %s", so, mo)
+	}
+	return nil
+}
+
+// checkCredentialURL refuses a URL that carries credentials, or that a
+// credential would cross in clear: https, or http to a loopback address.
+func checkCredentialURL(name, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("gate: %s: %w", name, err)
+	}
+	if u.User != nil {
+		return fmt.Errorf("gate: %s must not hold credentials", name)
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return fmt.Errorf("gate: %s must use https", name)
 }
 
 // Environ returns the configuration as GATE_* variables, for the hook

@@ -20,24 +20,31 @@ import (
 // http-backend, from mirrors refreshed on every ref advertisement.
 type Handler struct {
 	cfg     Config
+	tokens  *AppTokens
 	mirrors *Mirrors
 	backend *cgi.Handler
 }
 
-// NewHandler returns the gate's HTTP handler.
-func NewHandler(c Config) (*Handler, error) {
+// NewHandler returns the gate's HTTP handler. tokens mints the forge
+// credential in app mode and is nil otherwise.
+func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
+	if c.AppMode() != (tokens != nil) {
+		return nil, errors.New("gate: app tokens are given exactly in app mode")
+	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		return nil, fmt.Errorf("gate: %w", err)
 	}
+	f := c.ForgeConfig()
 	return &Handler{
 		cfg:     c,
-		mirrors: NewMirrors(c),
+		tokens:  tokens,
+		mirrors: NewMirrors(f),
 		backend: &cgi.Handler{
 			Path: gitPath,
 			Args: []string{"http-backend"},
 			Env: append([]string{"GIT_PROJECT_ROOT=" + c.Root, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=releve"},
-				c.Environ()...),
+				f.Environ()...),
 			// GIT_SSL_CAINFO reaches the pre-receive hook's push to the forge.
 			InheritEnv: []string{"PATH", "HOME", "GIT_SSL_CAINFO"},
 		},
@@ -57,6 +64,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.Error(w, "repository not served", http.StatusForbidden)
 		return
+	}
+	if h.tokens != nil {
+		if err := h.tokens.Ensure(r.Context(), []string{s.Repository, h.cfg.StateRepo, h.cfg.MemoryRepo}); err != nil {
+			log.Printf("gate: %v", err)
+			http.Error(w, "minting a forge token failed", http.StatusBadGateway)
+			return
+		}
 	}
 	if strings.HasSuffix(r.URL.Path, "/info/refs") {
 		if err := h.mirrors.Refresh(r.Context(), repo); err != nil {

@@ -140,7 +140,7 @@ func newFixtureOn(t *testing.T, forge *gittest.Forge) *fixture {
 	if err := gate.PrepareHooks(cfg.HooksDir, gateBin); err != nil {
 		t.Fatal(err)
 	}
-	h, err := gate.NewHandler(cfg)
+	h, err := gate.NewHandler(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
