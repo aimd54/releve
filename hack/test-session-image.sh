@@ -43,8 +43,12 @@ for image in "$claude_image" "$opencode_image"; do
   *) fail "$image: session-init did not report its missing configuration: $out" ;;
   esac
 done
+env_out=$(run "$claude_image" env)
+for v in DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 ENABLE_CLAUDEAI_MCP_SERVERS=false; do
+  printf '%s\n' "$env_out" | grep -qx "$v" || fail "the Claude image lacks $v, which login and logout under exec need"
+done
 version=$(run "$claude_image" claude --version)
 case $version in 2.1.337*) ;; *) fail "claude is $version, want 2.1.337" ;; esac
 version=$(run "$opencode_image" opencode --version)
 case $version in *2.4.5*) ;; *) fail "opencode is $version, want 2.4.5" ;; esac
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337, opencode 2.4.5, mise, gellee v0.4.0 and its opencode plugin"
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5, mise, gellee v0.4.0 and its opencode plugin"

@@ -54,7 +54,11 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/session-init"]
 
 FROM base AS claude-code
 COPY --from=agents /out/claude /usr/local/bin/claude
-ENV DISABLE_UPDATES=1 DISABLE_INSTALLATION_CHECKS=1
+# session-init sets these for the agent; the image carries them for
+# commands run under kubectl exec, such as the login and the logout.
+ENV DISABLE_UPDATES=1 DISABLE_INSTALLATION_CHECKS=1 \
+    DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 \
+    ENABLE_CLAUDEAI_MCP_SERVERS=false
 
 FROM base AS opencode
 COPY --from=agents /out/opencode /usr/local/bin/opencode
