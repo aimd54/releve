@@ -11,12 +11,15 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/session-init ./cmd/session-init
 
-# The end to end test's stub agent; only the e2e target uses it.
+# The end to end test's stub agent and netprobe; only the e2e target
+# uses them.
 FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS stub-agent
 WORKDIR /src
 COPY go.mod ./
 COPY tests/e2e/stubagent/ tests/e2e/stubagent/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/opencode ./tests/e2e/stubagent
+COPY tests/e2e/netprobe/ tests/e2e/netprobe/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/netprobe ./tests/e2e/netprobe
 
 # gellee v0.4.0, by commit; its binary embeds the dashboard's build.
 FROM node:26.12.1-bookworm-slim@sha256:88e480776c6149ff1d098cd304f44bf18057fb5d284a3329b78162d29821e28c AS gellee-web
@@ -71,9 +74,10 @@ FROM base AS opencode
 COPY --from=agents /out/opencode /usr/local/bin/opencode
 
 # The end to end test's session image: opencode's, with the stub agent
-# in opencode's place; never published.
+# in opencode's place and netprobe; never published.
 FROM opencode AS e2e
 COPY --from=stub-agent /out/opencode /usr/local/bin/opencode
+COPY --from=stub-agent /out/netprobe /usr/local/bin/netprobe
 
 # session-init's tests, run by make test-session-init; never published.
 FROM base AS test
