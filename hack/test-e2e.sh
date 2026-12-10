@@ -609,6 +609,15 @@ fi
 pvc=$(kc -n "$namespace" get pod "$pod" -o json |
   jq -r '.spec.volumes[] | select(.persistentVolumeClaim) | .persistentVolumeClaim.claimName' | head -1)
 [ -n "$pvc" ] || fail "the session pod has a volume claim"
+# flush's rebase: the session holds a private file, and the forge's
+# state moves on after the session cloned it.
+xc sh -c "printf '*.private.*\n' >> $ws/.git/info/exclude && printf 'e2e notes\n' > $ws/notes.private.md"
+base=$(xc git -C /home/session/state rev-parse HEAD)
+file state team/lib.md 'another session
+'
+code=$(api GET /repos/team/state/branches/main)
+moved=$(jq -r .commit.id "$out/api.json")
+[ "$code" = 200 ] && [ "$moved" != "$base" ] || fail "the forge's state moves on" "HTTP $code, $moved, base $base"
 if ! rel stop > "$out/stop2.log" 2>&1; then
   fail "releve stop once the work is pushed" "$(cat "$out/stop2.log")"
 fi
@@ -616,6 +625,19 @@ grep -q '^delivered: ' "$out/stop2.log" || fail "releve stop delivers memories a
 code=$(api GET "/repos/team/memories/branches/releve%2F$name")
 [ "$code" = 200 ] || fail "the memory store holds releve/$name" "HTTP $code"
 pass "releve stop delivered: the memory store holds releve/$name"
+code=$(api GET /repos/team/state/branches/main)
+tip=$(jq -r .commit.id "$out/api.json")
+subject=$(jq -r '.commit.message | split("\n")[0]' "$out/api.json")
+code=$(api GET "/repos/team/state/git/commits/$tip")
+parent=$(jq -r '.parents[0].sha' "$out/api.json")
+code=$(api GET '/repos/team/state/contents/private/team/app/notes.private.md?ref=main')
+content=$(jq -r '.content // empty' "$out/api.json" | base64 -d)
+if [ "$subject" = "chore(team/app): private files" ] && [ "$parent" = "$moved" ] && [ "$content" = "e2e notes" ]; then
+  pass "flush rebased the private files onto the forge's newer state and delivered them"
+else
+  bad "flush rebased the private files onto the forge's newer state" \
+    "tip $tip: $subject" "parent $parent, want $moved" "notes, HTTP $code: $content"
+fi
 claim_gone() { ! kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" > /dev/null 2>&1; }
 pvc_gone() { ! kc -n "$namespace" get pvc "$pvc" > /dev/null 2>&1; }
 wait_until 60 claim_gone || fail "the claim is gone after stop"
