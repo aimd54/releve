@@ -6,9 +6,9 @@
 | --- | --- |
 | Push gate | built and tested |
 | Session image and `session-init` | built and tested, with gellee v0.4.0: the memory store and opencode's status at session start |
-| Chart and egress proxy | rendered and checked, with the proxy's image; running sessions on a cluster comes with the end to end tests |
-| Command-line tool | built and tested against a fake kubectl; running against a cluster comes with the end to end tests |
-| End to end on kind, with the security checks | not started |
+| Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
+| Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
+| End to end on kind | the lifecycle built and tested in CI: start on a warm pod, open, stop's refusal and delivery; the security checks come next |
 | Signed releases | not started |
 
 ## After the first version
