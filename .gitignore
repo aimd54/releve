@@ -3,3 +3,6 @@
 
 # Built binaries.
 /bin/
+
+# Release snapshot output.
+/dist/

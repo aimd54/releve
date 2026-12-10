@@ -14,7 +14,7 @@ name=releve-release-test-registry
 work=$(mktemp -d)
 cleanup() {
   docker rm -f "$name" > /dev/null 2>&1 || true
-  command rm -rf "$work"
+  command rm -rf "$work" "$root/dist"
 }
 trap cleanup EXIT
 fail() { echo "test-release: $*" >&2; exit 1; }
@@ -62,5 +62,18 @@ printf '{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"empty","pa
 cosign attest --yes --key "$COSIGN_KEY" --tlog-upload=false --use-signing-config=false \
   --type spdxjson --predicate "$work/empty.spdx.json" "$unsigned" > /dev/null 2>&1
 if ci/scripts/verify-image "$unsigned" > /dev/null 2>&1; then fail "an SBOM with no package verified"; fi
+
+# The binaries: a snapshot build, no signing, no publishing.
+goreleaser check > /dev/null || fail "goreleaser check"
+goreleaser release --snapshot --clean --skip=sign,publish --config .goreleaser.yaml > "$work/goreleaser.log" 2>&1 \
+  || { tail -20 "$work/goreleaser.log" >&2; fail "goreleaser snapshot"; }
+bin=$(find dist -path '*linux_amd64*' -name releve -type f | head -1)
+[ -n "$bin" ] || fail "no linux/amd64 binary in dist/"
+v=$("$bin" version)
+[[ $v == "releve 0."* ]] || fail "the binary reports '$v', want the snapshot version"
+for f in dist/checksums.txt dist/releve_*_linux_amd64.tar.gz.sbom.json; do
+  [ -s "$f" ] || fail "$f is missing or empty"
+done
+command rm -rf dist
 
 echo "release ok: $gate $proxy"

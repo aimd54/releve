@@ -87,3 +87,11 @@ func TestMainExitsOneOnARefusal(t *testing.T) {
 		t.Errorf("stderr = %q", errw.String())
 	}
 }
+
+func TestMainPrintsTheVersion(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := Main(context.Background(), []string{"version"}, strings.NewReader(""), &out, &errb, func(string) string { return "" })
+	if code != 0 || out.String() != "releve dev\n" {
+		t.Fatalf("version: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}

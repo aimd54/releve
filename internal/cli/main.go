@@ -19,6 +19,9 @@ import (
 	"github.com/aimd54/releve/internal/kube"
 )
 
+// Version is the release, set at link time.
+var Version = "dev"
+
 const usage = `usage: releve [-n namespace] [--kubectl path] <command> [flags] [session]
 
 commands:
@@ -35,6 +38,7 @@ commands:
   stop [--force] [session]
                   check that the work is pushed, deliver memories and private
                   files, log Claude out and delete the session
+  version         the release of this binary
 
 Flags come before the session name. Without a name, a command acts on
 the session of this checkout's repository and current branch. The
@@ -63,6 +67,10 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io
 	if len(rest) == 0 {
 		global.Usage()
 		return 2
+	}
+	if rest[0] == "version" {
+		fmt.Fprintf(stdout, "releve %s\n", Version)
+		return 0
 	}
 	dir, err := os.Getwd()
 	if err != nil {

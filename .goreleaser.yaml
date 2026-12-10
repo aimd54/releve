@@ -1,0 +1,79 @@
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The command-line tool's release: static binaries, SBOMs, checksums
+# signed keylessly with cosign in CI. Images and the chart are released
+# by the release workflow's other jobs.
+
+version: 2
+
+project_name: releve
+
+builds:
+  - id: releve
+    main: ./cmd/releve
+    binary: releve
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/aimd54/releve/internal/cli.Version={{ .Version }}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: darwin
+        goarch: amd64
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+
+signs:
+  # A sigstore bundle over the checksum file; verify with
+  #   cosign verify-blob --bundle checksums.txt.sigstore.json \
+  #     --certificate-identity-regexp '^https://github\.com/aimd54/releve/\.github/workflows/release\.yml@refs/tags/v' \
+  #     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, --yes, "--bundle=${signature}", "${artifact}"]
+    artifacts: checksum
+
+release:
+  # The workflow's images job appends the image digests and the chart.
+  mode: keep-existing
+  header: |
+    Images and the chart are referenced by digest; the digests are in
+    `images.yaml` below. A Claude session running an image older than
+    this release lacks the network switches (telemetry, error reporting,
+    auto-update, claude.ai MCP servers) in its environment, which
+    `releve login` and `logout` read when they run in it: `releve stop`
+    and `start` move the session to the new image.
+
+changelog:
+  use: git
+  abbrev: -1
+  filters:
+    exclude: ['^ci[:(]', '^chore[:(]', '^test[:(]', '^style[:(]']
+  groups:
+    - title: Features
+      regexp: '^feat'
+      order: 0
+    - title: Fixes
+      regexp: '^fix'
+      order: 1
+    - title: Documentation
+      regexp: '^docs'
+      order: 2
+    - title: Other
+      order: 999
