@@ -68,6 +68,10 @@ image-session: ## Build the session images, one per agent
 	docker build -f images/session/Dockerfile --target claude-code -t $(SESSION_IMAGE):claude-code-$(SESSION_TAG) .
 	docker build -f images/session/Dockerfile --target opencode -t $(SESSION_IMAGE):opencode-$(SESSION_TAG) .
 
+.PHONY: image-session-e2e
+image-session-e2e: ## Build the end to end test's session image, the stub agent in opencode's place
+	docker build -f images/session/Dockerfile --target e2e -t $(SESSION_IMAGE):e2e-$(SESSION_TAG) .
+
 .PHONY: test-image-session
 test-image-session: image-session ## Build the session images and check them
 	hack/test-session-image.sh $(SESSION_IMAGE):claude-code-$(SESSION_TAG) $(SESSION_IMAGE):opencode-$(SESSION_TAG)
