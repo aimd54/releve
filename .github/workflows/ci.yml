@@ -205,6 +205,28 @@ jobs:
       - name: Check the chart on kind
         run: make test-chart-cluster
 
+  release:
+    name: Release on a local registry
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install the chart's tools
+        run: ci/scripts/install-chart-tools
+      - name: Install the release tools
+        run: ci/scripts/install-release-tools
+      - name: Sign, attest and verify on a local registry
+        run: make test-release
+
   e2e:
     name: End to end on kind
     needs: changes
@@ -253,7 +275,7 @@ jobs:
   # until someone adds another and forgets to add it to the branch rule.
   gate:
     name: CI gate
-    needs: [changes, lint, test, image, session, chart, e2e, govulncheck]
+    needs: [changes, lint, test, image, session, chart, release, e2e, govulncheck]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

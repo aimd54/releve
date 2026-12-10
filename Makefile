@@ -95,5 +95,9 @@ image-proxy: ## Build the egress proxy's image, Smokescreen from its tag
 test-image-proxy: image-proxy ## Build the egress proxy's image and check its decisions
 	hack/test-proxy-image.sh $(PROXY_IMAGE)
 
+.PHONY: test-release
+test-release: ## The release on a local registry: signed images with an SBOM, the chart by digest, the binaries
+	hack/test-release.sh
+
 .PHONY: check
 check: fmt-check vet lint tidy-check test test-chart lint-docs ## Every local gate; CI runs the same

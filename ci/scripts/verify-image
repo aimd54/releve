@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Verifies an image digest released by release-image: its signature and
+# its SPDX SBOM attestation, which must list packages. COSIGN_PUBLIC_KEY
+# selects a key; without it, the signer must be this repository's
+# release workflow on a v* tag.
+set -euo pipefail
+
+ref=${1:?usage: verify-image REGISTRY/NAME@sha256:...}
+[[ $ref == *@sha256:* ]] || { echo "verify-image: $ref is not a digest reference" >&2; exit 2; }
+if [ -n "${COSIGN_PUBLIC_KEY:-}" ]; then
+  who=(--key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog=true)
+else
+  who=(--certificate-identity-regexp '^https://github\.com/aimd54/releve/\.github/workflows/release\.yml@refs/tags/v'
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com)
+fi
+cosign verify "${who[@]}" "$ref" > /dev/null
+att=$(cosign verify-attestation "${who[@]}" --type spdxjson "$ref")
+n=$(jq -s '[.[] | .payload | @base64d | fromjson | .predicate.packages | length] | max // 0' <<< "$att")
+[ "$n" -gt 0 ] || { echo "verify-image: the SBOM of $ref lists no package" >&2; exit 1; }
+echo "verified $ref: signature, SBOM with $n packages"

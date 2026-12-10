@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The release on a local registry: each image built, pushed, signed and
+# attested with a key pair made for the run, then verified by digest;
+# an unsigned image, another key and a missing SBOM are each refused.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+port=${RELEVE_RELEASE_REGISTRY_PORT:-5056}
+reg=localhost:$port
+name=releve-release-test-registry
+work=$(mktemp -d)
+cleanup() {
+  docker rm -f "$name" > /dev/null 2>&1 || true
+  command rm -rf "$work"
+}
+trap cleanup EXIT
+fail() { echo "test-release: $*" >&2; exit 1; }
+
+docker run -d --rm -p "127.0.0.1:$port:5000" --name "$name" \
+  registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373 > /dev/null
+COSIGN_PASSWORD=
+export COSIGN_PASSWORD
+cosign generate-key-pair --output-key-prefix "$work/cosign" > /dev/null
+mkdir "$work/other"
+cosign generate-key-pair --output-key-prefix "$work/other/cosign" > /dev/null
+export COSIGN_KEY=$work/cosign.key COSIGN_PUBLIC_KEY=$work/cosign.pub
+export RELEASE_TAG=0.0.0-test
+# The daemon pushes to localhost; a container builder would not reach it.
+export BUILDX_BUILDER=default
+
+cd "$root"
+gate=$(ci/scripts/release-image "$reg" releve-gate images/gate/Dockerfile "" . | tail -1)
+proxy=$(ci/scripts/release-image "$reg" releve-proxy images/proxy/Dockerfile "" images/proxy | tail -1)
+for ref in "$gate" "$proxy"; do
+  [[ $ref =~ ^$reg/releve-(gate|proxy)@sha256:[0-9a-f]{64}$ ]] || fail "release-image printed $ref, want a digest reference"
+  ci/scripts/verify-image "$ref" > /dev/null || fail "$ref does not verify"
+done
+
+# An image pushed without release-image is refused. It has content of
+# its own, so its digest is not one release-image signed.
+printf 'FROM gcr.io/distroless/static:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3\nLABEL releve.test=unsigned\n' \
+  | docker buildx build --platform linux/amd64 --provenance=false -t "$reg/releve-unsigned:x" --push \
+    --metadata-file "$work/unsigned.json" - > /dev/null 2>&1
+unsigned=$reg/releve-unsigned@$(jq -r '."containerimage.digest"' "$work/unsigned.json")
+[ "${unsigned#*@}" != "${gate#*@}" ] || fail "the unsigned image has the gate's digest"
+if ci/scripts/verify-image "$unsigned" > /dev/null 2>&1; then fail "an unsigned image verified"; fi
+
+# Another key is refused.
+if COSIGN_PUBLIC_KEY=$work/other/cosign.pub ci/scripts/verify-image "$gate" > /dev/null 2>&1; then
+  fail "the gate image verified against another key"
+fi
+
+# A signature without an SBOM attestation is refused.
+cosign sign --yes --key "$COSIGN_KEY" --tlog-upload=false --use-signing-config=false "$unsigned" > /dev/null 2>&1
+if ci/scripts/verify-image "$unsigned" > /dev/null 2>&1; then fail "a signed image with no SBOM verified"; fi
+
+# An attestation whose SBOM lists no package is refused.
+printf '{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"empty","packages":[]}\n' > "$work/empty.spdx.json"
+cosign attest --yes --key "$COSIGN_KEY" --tlog-upload=false --use-signing-config=false \
+  --type spdxjson --predicate "$work/empty.spdx.json" "$unsigned" > /dev/null 2>&1
+if ci/scripts/verify-image "$unsigned" > /dev/null 2>&1; then fail "an SBOM with no package verified"; fi
+
+echo "release ok: $gate $proxy"

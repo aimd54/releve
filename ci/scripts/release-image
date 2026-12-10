@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds one image target, pushes it under RELEASE_TAG, attaches a
+# signature and an SPDX SBOM attestation to its digest, verifies both,
+# and prints the digest reference last. COSIGN_KEY selects a key pair;
+# without it, signing is keyless. linux/amd64.
+set -euo pipefail
+
+[ $# = 5 ] || { echo "usage: release-image REGISTRY NAME DOCKERFILE TARGET CONTEXT" >&2; exit 2; }
+reg=$1 name=$2 dockerfile=$3 target=$4 context=$5
+tag=${RELEASE_TAG:?RELEASE_TAG is required}
+here=$(cd "$(dirname "$0")" && pwd)
+
+# A key pair signs without the transparency log; cosign 3 accepts that
+# only with the signing config switched off.
+if [ -n "${COSIGN_KEY:-}" ]; then
+  sign=(--key "$COSIGN_KEY" --tlog-upload=false --use-signing-config=false)
+else
+  sign=()
+fi
+
+work=$(mktemp -d)
+trap 'command rm -rf "$work"' EXIT
+
+build=(docker buildx build --platform linux/amd64 -f "$dockerfile" -t "$reg/$name:$tag"
+  --label "org.opencontainers.image.source=https://github.com/aimd54/releve"
+  --label "org.opencontainers.image.version=$tag"
+  --label "org.opencontainers.image.licenses=Apache-2.0"
+  --provenance=false --push --metadata-file "$work/meta.json")
+[ -n "$target" ] && build+=(--target "$target")
+"${build[@]}" "$context" >&2
+digest=$(jq -r '."containerimage.digest"' "$work/meta.json")
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "release-image: no digest from the build: $digest" >&2; exit 1; }
+ref=$reg/$name@$digest
+
+syft scan "registry:$ref" -o spdx-json="$work/sbom.spdx.json" >&2
+cosign sign --yes "${sign[@]}" "$ref" >&2
+cosign attest --yes "${sign[@]}" --type spdxjson --predicate "$work/sbom.spdx.json" "$ref" >&2
+"$here/verify-image" "$ref" >&2
+echo "$ref"
