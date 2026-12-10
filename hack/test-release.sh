@@ -30,6 +30,7 @@ export COSIGN_KEY=$work/cosign.key COSIGN_PUBLIC_KEY=$work/cosign.pub
 export RELEASE_TAG=0.0.0-test
 # The daemon pushes to localhost; a container builder would not reach it.
 export BUILDX_BUILDER=default
+export RELEASE_INSECURE_REGISTRY=1
 
 cd "$root"
 gate=$(ci/scripts/release-image "$reg" releve-gate images/gate/Dockerfile "" . | tail -1)
@@ -38,6 +39,24 @@ for ref in "$gate" "$proxy"; do
   [[ $ref =~ ^$reg/releve-(gate|proxy)@sha256:[0-9a-f]{64}$ ]] || fail "release-image printed $ref, want a digest reference"
   ci/scripts/verify-image "$ref" > /dev/null || fail "$ref does not verify"
 done
+
+# The chart, with the two images built here standing in for the session
+# images, whose build CI covers elsewhere.
+export RELEASE_OUT=$work/out
+mkdir -p "$RELEASE_OUT"
+chart=$(ci/scripts/release-chart "$reg" 0.0.0-test "$gate" "$proxy" "$proxy" "$proxy" | tail -1)
+[[ $chart =~ ^$reg/charts/releve@sha256:[0-9a-f]{64}$ ]] || fail "release-chart printed $chart"
+cosign verify --key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog=true "$chart" > /dev/null 2>&1 \
+  || fail "the chart's signature does not verify"
+mkdir -p "$work/pulled"
+helm pull "oci://$reg/charts/releve" --version 0.0.0-test --plain-http -d "$work/pulled" > /dev/null
+vals=$(helm show values "$work/pulled/releve-0.0.0-test.tgz")
+[ "$(yq .images.gate <<< "$vals")" = "$gate" ] || fail "the released chart's images.gate is not the gate's digest"
+[ "$(yq .images.proxy <<< "$vals")" = "$proxy" ] || fail "images.proxy not set"
+[ "$(yq .images.session.claudeCode <<< "$vals")" = "$proxy" ] || fail "images.session.claudeCode not set"
+[ "$(yq .images.session.opencode <<< "$vals")" = "$proxy" ] || fail "images.session.opencode not set"
+[ "$(yq .images.gate "$RELEASE_OUT/images.yaml")" = "$gate" ] || fail "images.yaml lacks the gate"
+git diff --quiet -- charts/releve || fail "release-chart changed the chart in the tree"
 
 # An image pushed without release-image is refused. It has content of
 # its own, so its digest is not one release-image signed.
