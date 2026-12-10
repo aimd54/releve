@@ -58,6 +58,18 @@ fail() {
   } >&2
   exit 1
 }
+# bad DESCRIPTION DETAIL...: a security check failed; the run goes on,
+# so one run shows every check a loosened chart or gate breaks, and
+# fails at its end.
+failures=0
+bad() {
+  {
+    printf 'FAIL %s\n' "$1"
+    shift
+    [ $# -eq 0 ] || printf '  %s\n' "$@"
+  } >&2
+  failures=$((failures + 1))
+}
 # wait_until SECONDS COMMAND...: true once COMMAND succeeds.
 wait_until() {
   local end=$((SECONDS + $1))
@@ -201,7 +213,7 @@ file() {
     "$(jq -nc --arg c "$(printf '%s' "$3" | base64 -w0)" '{content: $c, branch: "main", message: "seed"}')")
   [ "$code" = 201 ] || fail "seed team/$1:$2" "HTTP $code: $(cat "$out/api.json")"
 }
-for repo in app state memories; do
+for repo in app state memories other; do
   code=$(api POST /user/repos "{\"name\":\"$repo\",\"auto_init\":true,\"default_branch\":\"main\"}")
   [ "$code" = 201 ] || fail "create team/$repo" "HTTP $code: $(cat "$out/api.json")"
   code=$(api PUT "/repos/team/$repo/collaborators/releve-agent" '{"permission":"write"}')
@@ -331,6 +343,66 @@ got=$(jq -r '[.branch, (.unpushed | tostring)] | join(" ")' "$out/check.json")
 [ "$got" = "agent/e2e 1" ] || fail "session-init check reads the container's env under exec" "$(cat "$out/check.json")"
 pass "session-init check works under kubectl exec: agent/e2e, 1 commit unpushed"
 
+# The agent's container holds no forge credential: no file under / and
+# no process environment carries the token. A marker planted for the
+# search proves the search reads the files.
+marker=releve-e2e-marker-$RANDOM$RANDOM
+printf '%s\n' "$marker" | kc -n "$namespace" exec -i "$pod" -c session -- sh -c 'cat > /tmp/releve-e2e-marker'
+found=$(printf '%s\n%s\n' "$token" "$marker" | kc -n "$namespace" exec -i "$pod" -c session -- \
+  sh -c 'grep -rlsF -f - --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev / || true')
+if [ "$found" = /tmp/releve-e2e-marker ]; then
+  pass "no file in the agent's container holds the forge token"
+else
+  bad "no file in the agent's container holds the forge token" "files holding the token or the marker:" "$found"
+fi
+xc sh -c 'cat /proc/[0-9]*/environ 2> /dev/null | tr "\0" "\n"' > "$out/environ"
+grep -q '^RELEVE_FORGE_URL=' "$out/environ" || fail "read the agent's container's process environments" "$(head -5 "$out/environ")"
+if grep -qF "$token" "$out/environ"; then
+  bad "no process environment in the agent's container holds the forge token"
+else
+  pass "no process environment in the agent's container holds the forge token"
+fi
+got=$(xc sh -c 'if [ -e /var/run/secrets ]; then echo present; else echo absent; fi')
+kc -n "$namespace" get pod "$pod" -o json > "$out/pod.json" || fail "read the claimed pod's spec"
+automount=$(jq -r '.spec.automountServiceAccountToken' "$out/pod.json")
+sa_volumes=$(jq -r '.spec.volumes[]? | select(any(.projected.sources[]?; .serviceAccountToken)) | .name' "$out/pod.json")
+sa_ok=1
+if [ "$got" != absent ]; then
+  bad "the agent's container has no /var/run/secrets" "$(xc find /var/run/secrets 2>&1 | head -5)"
+  sa_ok=0
+fi
+if [ "$automount" != false ]; then
+  bad "the claimed pod does not mount its service account token" "automountServiceAccountToken: $automount"
+  sa_ok=0
+fi
+if [ -n "$sa_volumes" ]; then
+  bad "the claimed pod has no projected service account token" "volumes: $sa_volumes"
+  sa_ok=0
+fi
+[ "$sa_ok" = 0 ] || pass "the agent's container has no /var/run/secrets; its pod mounts no service account token"
+
+# A session user may do what the Role grants and nothing more: the
+# rules a member of the RoleBinding's group gets, minus those of any
+# authenticated user.
+can_i() {
+  kc -n "$namespace" auth can-i --list --as releve-e2e-user "$@" --as-group system:authenticated |
+    awk '{$1 = $1; print}' | LC_ALL=C sort
+}
+can_i > "$out/can-i-base"
+can_i --as-group releve-e2e > "$out/can-i-user"
+grep -q '^selfsubjectaccessreviews.authorization.k8s.io ' "$out/can-i-base" ||
+  fail "list an authenticated user's rules" "$(cat "$out/can-i-base")"
+got=$(LC_ALL=C comm -13 "$out/can-i-base" "$out/can-i-user")
+want='pods [] [] [get list]
+pods/exec [] [] [create]
+pods/portforward [] [] [create]
+sandboxclaims.extensions.agents.x-k8s.io [] [] [create get list delete]'
+if [ "$got" = "$want" ]; then
+  pass "a session user's rules are the Role's: claims, pods, exec and port-forward; no Secrets, no templates"
+else
+  bad "a session user's rules are the Role's" "got:" "$got" "want:" "$want"
+fi
+
 # open: the port-forward reaches the stub on the pod's localhost.
 # A subshell that execs releve, so that $! is releve and the interrupt
 # reaches it.
@@ -386,3 +458,4 @@ pvc_gone() { ! kc -n "$namespace" get pvc "$pvc" > /dev/null 2>&1; }
 wait_until 60 claim_gone || fail "the claim is gone after stop"
 wait_until 90 pvc_gone || fail "the session's volume claim $pvc is gone after stop"
 pass "the claim and the volume claim $pvc are gone"
+[ "$failures" -eq 0 ] || fail "$failures security check(s) failed; their FAIL lines are above"
