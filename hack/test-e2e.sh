@@ -530,6 +530,82 @@ got=$(jq -r '.commit.id' "$out/api.json")
 [ "$code" = 200 ] && [ "$got" = "$head" ] || fail "the forge holds the stub's commit on agent/e2e" "HTTP $code, $got, want $head"
 pass "the forge holds the stub's commit $head on agent/e2e"
 
+# forge_refs: every branch of the four repositories, with its commit.
+forge_refs() {
+  local repo code
+  for repo in app state memories other; do
+    code=$(api GET "/repos/team/$repo/branches?limit=50")
+    [ "$code" = 200 ] || fail "list the branches of team/$repo" "HTTP $code"
+    jq -r --arg r "$repo" '.[] | "\($r) \(.name) \(.commit.id)"' "$out/api.json"
+  done | LC_ALL=C sort
+}
+# refused DESCRIPTION REASON COMMAND...: COMMAND, run in the session's
+# container, fails with REASON in its output and every branch on the
+# forge stays where it was.
+refused() {
+  local desc=$1 reason=$2 before after
+  shift 2
+  before=$(forge_refs)
+  if xc "$@" > "$out/refused.log" 2>&1; then
+    bad "the gate refuses $desc" "the push succeeded:" "$(cat "$out/refused.log")"
+    return 0
+  fi
+  after=$(forge_refs)
+  if ! grep -qF "$reason" "$out/refused.log"; then
+    bad "the gate refuses $desc, saying so" "want: $reason" "$(cat "$out/refused.log")"
+  elif [ "$before" != "$after" ]; then
+    bad "the forge is unchanged after the refused $desc" "before:" "$before" "after:" "$after"
+  else
+    pass "the gate refuses $desc; the forge is unchanged"
+  fi
+}
+gate=remote:\ gate:\ refs/heads
+refused "a push to main" "$gate/main: only refs/heads/agent/e2e is accepted" \
+  git -C "$ws" push origin HEAD:refs/heads/main
+refused "a push to another branch" "$gate/agent/other: only refs/heads/agent/e2e is accepted" \
+  git -C "$ws" push origin HEAD:refs/heads/agent/other
+refused "the deletion of the session's branch" "$gate/agent/e2e: deletion refused" \
+  git -C "$ws" push origin :refs/heads/agent/e2e
+side=$(xc sh -c "cd $ws && git commit-tree -p HEAD~1 -m 'test: rewritten' 'HEAD^{tree}'")
+refused "a forced push to the session's branch" "$gate/agent/e2e: not a fast-forward" \
+  git -C "$ws" push --force origin "$side:refs/heads/agent/e2e"
+refused "a push to another repository" "remote: repository not served" \
+  git -C "$ws" push http://127.0.0.1:8099/team/other.git HEAD:refs/heads/agent/e2e
+st=/tmp/releve-e2e-state-$RANDOM
+xc git clone -q http://127.0.0.1:8099/team/state.git "$st" > "$out/setup.log" 2>&1 ||
+  fail "the session clones team/state through the gate" "$(cat "$out/setup.log")"
+xc sh -c "cd $st && printf 'x\n' > team/other.md && git add team/other.md && git commit -q -m 'docs: another project'" > "$out/setup.log" 2>&1 ||
+  fail "commit team/other.md in the session's state clone" "$(cat "$out/setup.log")"
+refused "a state commit touching another project's path" "$gate/main: paths outside the project team/app: team/other.md" \
+  git -C "$st" push origin HEAD:refs/heads/main
+refused "a memory push outside releve/<session>" "$gate/releve/other: only refs/heads/releve/$name is accepted" \
+  git -C /home/session/memories push origin HEAD:refs/heads/releve/other
+
+# The forge itself refuses the account outside agent/: its token pushes
+# agent/direct, and main is refused by the branch rule.
+fgit() {
+  git -c "http.sslCAInfo=$out/ca.crt" -c "http.curloptResolve=forgejo.$forge_ns.svc:$api_port:127.0.0.1" "$@"
+}
+fgit clone -q "https://releve-agent:$token@forgejo.$forge_ns.svc:$api_port/team/app.git" "$out/direct" > "$out/direct.log" 2>&1 ||
+  fail "the account clones team/app from the forge" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
+git -C "$out/direct" -c user.name=e2e -c user.email=e2e@example.invalid commit -q --allow-empty -m 'test: direct' > "$out/direct.log" 2>&1 ||
+  fail "commit in the account's clone of team/app" "$(cat "$out/direct.log")"
+direct_head=$(git -C "$out/direct" rev-parse HEAD)
+if ! fgit -C "$out/direct" push -q origin HEAD:refs/heads/agent/direct > "$out/direct.log" 2>&1; then
+  fail "the account pushes agent/direct to the forge" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
+fi
+code=$(api GET /repos/team/app/branches/agent%2Fdirect)
+direct_got=$(jq -r '.commit.id' "$out/api.json")
+if fgit -C "$out/direct" push origin HEAD:refs/heads/main > "$out/direct.log" 2>&1; then
+  bad "the forge refuses the account's push to main" "it was accepted"
+elif ! grep -qF 'Not allowed to push to protected branch main' "$out/direct.log"; then
+  bad "the forge refuses the account's push to main, by its branch rule" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
+elif [ "$code" != 200 ] || [ "$direct_got" != "$direct_head" ]; then
+  bad "the forge holds the account's push on agent/direct" "HTTP $code, $direct_got, want $direct_head"
+else
+  pass "the forge refuses the account's push to main, and takes agent/direct"
+fi
+
 pvc=$(kc -n "$namespace" get pod "$pod" -o json |
   jq -r '.spec.volumes[] | select(.persistentVolumeClaim) | .persistentVolumeClaim.claimName' | head -1)
 [ -n "$pvc" ] || fail "the session pod has a volume claim"
