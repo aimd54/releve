@@ -50,6 +50,10 @@ test-chart: ## Render the chart and check it: lint, kubeconform, rendered fields
 test-chart-cluster: ## Check the chart on kind: strict server-side dry run, restricted Pod Security admission
 	hack/test-chart-cluster.sh
 
+.PHONY: test-e2e
+test-e2e: image-gate image-proxy image-session-e2e ## End to end on kind: the lifecycle against Agent Sandbox and Forgejo
+	hack/test-e2e.sh
+
 GATE_IMAGE ?= releve-gate:dev
 
 .PHONY: image-gate
