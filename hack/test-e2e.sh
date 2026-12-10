@@ -281,3 +281,108 @@ sandbox_pods() {
 warm_running() { sandbox_pods | grep -q ' - true$'; }
 wait_until 300 warm_running || fail "a warm session pod runs" "$(sandbox_pods)" "$(kc -n "$namespace" get pods 2>&1)"
 pass "the harness: registry, Agent Sandbox, Forgejo on https, the chart; a warm session pod runs"
+
+# releve, through a kubectl bound to this cluster.
+go build -o "$out/releve" ./cmd/releve
+printf '#!/bin/sh\nexec kubectl --context %s "$@"\n' "kind-$cluster" > "$out/kubectl"
+chmod +x "$out/kubectl"
+co=$out/co/team/app
+mkdir -p "$co"
+git -C "$co" init -q -b agent/e2e
+git -C "$co" remote add origin "$forge_url/team/app.git"
+rel() { (cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl "$out/releve" "$@"); }
+ws=/home/session/projects/team/app
+
+warm_uids=$(sandbox_pods | awk '$3 == "-" {print $2}')
+
+if ! rel start --profile "$profile" --timeout 5m > "$out/start.log" 2>&1; then
+  fail "releve start" "$(cat "$out/start.log")"
+fi
+name=$(sed -n 's/^session \([a-z0-9-]*\): .*/\1/p' "$out/start.log" | head -1)
+[ -n "$name" ] || fail "releve start names the session" "$(cat "$out/start.log")"
+pass "releve start claims session $name"
+
+uid=$(kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" -o jsonpath='{.metadata.uid}')
+pod=$(kc -n "$namespace" get pods -l "agents.x-k8s.io/claim-uid=$uid" -o jsonpath='{.items[0].metadata.name}')
+[ -n "$pod" ] || fail "the claimed pod carries agents.x-k8s.io/claim-uid=<claim UID>" "$(sandbox_pods)"
+pass "the claimed pod $pod carries the claim's UID as agents.x-k8s.io/claim-uid"
+pod_uid=$(kc -n "$namespace" get pod "$pod" -o jsonpath='{.metadata.uid}')
+printf '%s\n' "$warm_uids" | grep -qx "$pod_uid" ||
+  fail "the claim took the warm pod" "pod $pod_uid, warm before: $warm_uids"
+pass "the claim took the warm pod"
+got=$(kc -n "$namespace" get pod "$pod" -o json |
+  jq -r '.metadata.annotations | [.["releve.aimd54.github.io/agent"], .["releve.aimd54.github.io/interface"], .["releve.aimd54.github.io/repository"], .["releve.aimd54.github.io/branch"]] | join(" ")')
+[ "$got" = "opencode opencode-web team/app agent/e2e" ] ||
+  fail "the pod carries the template's and the claim's annotations" "got: $got"
+pass "the pod carries the template's agent and interface and the claim's repository and branch"
+
+xc() { kc -n "$namespace" exec "$pod" -c session -- "$@"; }
+stub_committed() { [ "$(xc git -C "$ws" log -1 --format=%s 2> /dev/null)" = "test: e2e stub commit" ]; }
+wait_until 120 stub_committed || fail "the stub agent committed in the workspace" "$(kc -n "$namespace" logs "$pod" -c session 2>&1 | tail -20)"
+got=$(xc git -C "$ws" remote get-url origin)
+[ "$got" = "http://127.0.0.1:8099/team/app.git" ] ||
+  fail "session-init cloned the claimed repository through the gate" "origin: $got"
+pass "session-init read the warm claim's annotations: team/app on agent/e2e, the stub's commit on top"
+
+if ! xc session-init check > "$out/check.json" 2> "$out/check.err"; then
+  fail "session-init check under kubectl exec" "$(cat "$out/check.err")"
+fi
+got=$(jq -r '[.branch, (.unpushed | tostring)] | join(" ")' "$out/check.json")
+[ "$got" = "agent/e2e 1" ] || fail "session-init check reads the container's env under exec" "$(cat "$out/check.json")"
+pass "session-init check works under kubectl exec: agent/e2e, 1 commit unpushed"
+
+# open: the port-forward reaches the stub on the pod's localhost.
+# A subshell that execs releve, so that $! is releve and the interrupt
+# reaches it.
+(cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl \
+  exec "$out/releve" open --no-browser --port 18080) > "$out/open.log" 2> "$out/open.err" &
+open_pid=$!
+bg+=("$open_pid")
+opened() { grep -q '^user opencode, password ' "$out/open.log"; }
+wait_until 60 opened || fail "releve open prints the address and password" "$(cat "$out/open.log" "$out/open.err")"
+pw=$(sed -n 's/^user opencode, password \([0-9a-f]*\)$/\1/p' "$out/open.log")
+got=$(curl -sS -u "opencode:$pw" http://127.0.0.1:18080/)
+[ "$got" = "releve e2e stub" ] || fail "the port-forward reaches the agent's server" "got: $got"
+code=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)
+[ "$code" = 401 ] || fail "the agent's server wants the password" "HTTP $code"
+pass "releve open forwards 127.0.0.1:18080 to the stub, behind its password"
+kill -INT "$open_pid"
+open_gone() { ! kill -0 "$open_pid" 2> /dev/null; }
+wait_until 15 open_gone || fail "releve open exits on its interrupt"
+pass "releve open exits on its interrupt"
+
+# stop refuses while the stub's commit is unpushed.
+if rel stop > "$out/stop1.log" 2>&1; then
+  fail "releve stop refuses unpushed work" "it stopped: $(cat "$out/stop1.log")"
+fi
+grep -q 'it holds work its remote does not' "$out/stop1.log" ||
+  fail "releve stop refuses unpushed work, saying so" "$(cat "$out/stop1.log")"
+kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" > /dev/null 2>&1 ||
+  fail "the claim survives a refused stop"
+pass "releve stop refuses while the stub's commit is unpushed, and keeps the claim"
+
+# The push goes through the gate; the forge holds it.
+head=$(xc git -C "$ws" rev-parse HEAD)
+if ! xc git -C "$ws" push -q origin agent/e2e > "$out/push.log" 2>&1; then
+  fail "the session pushes agent/e2e through the gate" "$(cat "$out/push.log")"
+fi
+code=$(api GET /repos/team/app/branches/agent%2Fe2e)
+got=$(jq -r '.commit.id' "$out/api.json")
+[ "$code" = 200 ] && [ "$got" = "$head" ] || fail "the forge holds the stub's commit on agent/e2e" "HTTP $code, $got, want $head"
+pass "the forge holds the stub's commit $head on agent/e2e"
+
+pvc=$(kc -n "$namespace" get pod "$pod" -o json |
+  jq -r '.spec.volumes[] | select(.persistentVolumeClaim) | .persistentVolumeClaim.claimName' | head -1)
+[ -n "$pvc" ] || fail "the session pod has a volume claim"
+if ! rel stop > "$out/stop2.log" 2>&1; then
+  fail "releve stop once the work is pushed" "$(cat "$out/stop2.log")"
+fi
+grep -q '^delivered: ' "$out/stop2.log" || fail "releve stop delivers memories and private files" "$(cat "$out/stop2.log")"
+code=$(api GET "/repos/team/memories/branches/releve%2F$name")
+[ "$code" = 200 ] || fail "the memory store holds releve/$name" "HTTP $code"
+pass "releve stop delivered: the memory store holds releve/$name"
+claim_gone() { ! kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" > /dev/null 2>&1; }
+pvc_gone() { ! kc -n "$namespace" get pvc "$pvc" > /dev/null 2>&1; }
+wait_until 60 claim_gone || fail "the claim is gone after stop"
+wait_until 90 pvc_gone || fail "the session's volume claim $pvc is gone after stop"
+pass "the claim and the volume claim $pvc are gone"
