@@ -50,7 +50,9 @@ signs:
     artifacts: checksum
 
 release:
-  # The workflow's images job appends the image digests and the chart.
+  # Created as a draft; the workflow's binaries job appends the image
+  # digests and the chart, then publishes it.
+  draft: true
   mode: keep-existing
   header: |
     Images and the chart are referenced by digest; the digests are in
