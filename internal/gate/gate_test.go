@@ -106,7 +106,12 @@ func sessionAnnotations() map[string]string {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	forge := gittest.NewForge(t, botUser, botToken)
+	return newFixtureOn(t, gittest.NewForge(t, botUser, botToken))
+}
+
+// newFixtureOn is newFixture with the given forge.
+func newFixtureOn(t *testing.T, forge *gittest.Forge) *fixture {
+	t.Helper()
 	forge.CreateRepo("alice/proj", map[string]string{"README.md": "proj\n", "src/a.txt": "a\n"}, "agent/t")
 	forge.CreateRepo("alice/other", map[string]string{"README.md": "other\n"}, "agent/t")
 	forge.CreateRepo("alice/state", map[string]string{
@@ -225,6 +230,15 @@ func TestSessionBranchFastForwardReachesTheForge(t *testing.T) {
 	if got := f.mirrorRef("alice/proj", "refs/heads/agent/t"); got != head {
 		t.Fatalf("mirror agent/t = %q, want %q", got, head)
 	}
+}
+
+func TestPushReachesAForgeBehindAPrivateCA(t *testing.T) {
+	forge := gittest.NewTLSForge(t, botUser, botToken)
+	t.Setenv("GIT_SSL_CAINFO", forge.CAFile())
+	f := newFixtureOn(t, forge)
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
 }
 
 func TestSessionRefusals(t *testing.T) {

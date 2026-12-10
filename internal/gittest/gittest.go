@@ -6,6 +6,7 @@
 package gittest
 
 import (
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/cgi" //nolint:gosec // test-only; the handler runs git http-backend with an explicit environment
@@ -78,6 +79,29 @@ type Forge struct {
 // and token as Basic credentials.
 func NewForge(t testing.TB, user, token string) *Forge {
 	t.Helper()
+	return newForge(t, user, token, (*httptest.Server).Start)
+}
+
+// NewTLSForge starts the same forge on https, its certificate signed by
+// a CA of its own: see CAFile.
+func NewTLSForge(t testing.TB, user, token string) *Forge {
+	t.Helper()
+	return newForge(t, user, token, (*httptest.Server).StartTLS)
+}
+
+// CAFile writes the forge's CA certificate, PEM, and returns its path.
+func (f *Forge) CAFile() string {
+	f.t.Helper()
+	path := filepath.Join(f.t.TempDir(), "ca.crt")
+	block := &pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw}
+	if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	return path
+}
+
+func newForge(t testing.TB, user, token string, start func(*httptest.Server)) *Forge {
+	t.Helper()
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatalf("git: %v", err)
@@ -90,7 +114,7 @@ func NewForge(t testing.TB, user, token string) *Forge {
 			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
 		InheritEnv: []string{"PATH"},
 	}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, p, ok := r.BasicAuth()
 		if !ok || u != user || p != token {
 			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
@@ -99,6 +123,7 @@ func NewForge(t testing.TB, user, token string) *Forge {
 		}
 		backend.ServeHTTP(w, r)
 	}))
+	start(f.srv)
 	t.Cleanup(f.srv.Close)
 	return f
 }

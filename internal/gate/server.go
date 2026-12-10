@@ -38,7 +38,8 @@ func NewHandler(c Config) (*Handler, error) {
 			Args: []string{"http-backend"},
 			Env: append([]string{"GIT_PROJECT_ROOT=" + c.Root, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=releve"},
 				c.Environ()...),
-			InheritEnv: []string{"PATH", "HOME"},
+			// GIT_SSL_CAINFO reaches the pre-receive hook's push to the forge.
+			InheritEnv: []string{"PATH", "HOME", "GIT_SSL_CAINFO"},
 		},
 	}, nil
 }
