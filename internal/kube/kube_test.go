@@ -22,7 +22,7 @@ import (
 // and sleeps instead.
 const stub = `#!/bin/sh
 printf '%s\n' "$@" > "$STUB_DIR/args"
-if [ -n "$STUB_SLEEP" ]; then printf '%s' "$STUB_OUT"; exec sleep "$STUB_SLEEP"; fi
+if [ -n "$STUB_SLEEP" ]; then printf '%s' "$STUB_OUT"; if [ -n "$STUB_IGNORE_INT" ]; then trap '' INT; fi; exec sleep "$STUB_SLEEP"; fi
 cat > "$STUB_DIR/stdin"
 printf '%s' "$STUB_OUT"
 printf '%s' "$STUB_ERR" >&2
@@ -155,6 +155,32 @@ func TestStartRunsUntilStopped(t *testing.T) {
 		t.Logf("kubectl stopped: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("kubectl still runs after Stop")
+	}
+}
+
+func TestStopKillsAKubectlThatIgnoresTheInterrupt(t *testing.T) {
+	defer kube.SetStopGrace(100 * time.Millisecond)()
+	bin, dir := stubKubectl(t)
+	t.Setenv("STUB_SLEEP", "30")
+	t.Setenv("STUB_IGNORE_INT", "1")
+	r := kube.Runner{Bin: bin, Stdout: io.Discard, Stderr: io.Discard}
+	p, err := r.Start(context.Background(), "", "port-forward", "pod/p", "1:2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "args")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("kubectl did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	p.Stop()
+	if !closed(p.Exited(), 3*time.Second) {
+		t.Fatal("kubectl still runs 3s after Stop, its interrupt ignored")
 	}
 }
 

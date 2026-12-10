@@ -89,6 +89,35 @@ func TestPodTakesTheRunningOne(t *testing.T) {
 	}
 }
 
+func TestWaitPodPollsUntilTheSessionContainerRuns(t *testing.T) {
+	f := kubetest.New(t)
+	f.On("get pods -l agents.x-k8s.io/claim-uid=u1 -o json",
+		kubetest.Result{Out: claimtest.List()},
+		kubetest.Result{Out: claimtest.List(claimtest.Pod{Name: "p1", ClaimUID: "u1"}.JSON())},
+		kubetest.Result{Out: claimtest.List(claimtest.Pod{Name: "p1", ClaimUID: "u1", Agent: "opencode", Running: true}.JSON())})
+	c, _ := claim.ParseClaim([]byte(fixture.JSON()))
+	p, err := claim.Client{K: f}.WaitPod(context.Background(), c, time.Millisecond)
+	if err != nil || p.Name != "p1" || p.Agent != "opencode" || !p.Running {
+		t.Fatalf("WaitPod = %+v, %v", p, err)
+	}
+	if n := len(f.Calls("get pods")); n != 3 {
+		t.Errorf("polled %d times, want 3", n)
+	}
+}
+
+func TestWaitPodTimesOutNamingTheClaim(t *testing.T) {
+	f := kubetest.New(t)
+	f.On("get pods -l agents.x-k8s.io/claim-uid=u1 -o json", kubetest.Result{Out: claimtest.List()})
+	c, _ := claim.ParseClaim([]byte(fixture.JSON()))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := claim.Client{K: f}.WaitPod(ctx, c, 5*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "no running pod for app-x-b7255c6a") ||
+		!errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestWaitReadyReportsEachNewReason(t *testing.T) {
 	f := kubetest.New(t)
 	f.On("get "+res+" app-x-b7255c6a -o json",

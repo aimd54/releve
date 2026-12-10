@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Kubectl runs kubectl commands. Arguments never name the namespace:
@@ -155,7 +156,22 @@ func (p *process) Wait() error {
 	return p.err
 }
 
-func (p *process) Stop() { _ = p.cmd.Process.Signal(os.Interrupt) }
+// stopGrace is how long Stop lets kubectl exit after the interrupt.
+var stopGrace = 5 * time.Second
+
+// Stop interrupts kubectl, and kills it if it still runs after
+// stopGrace.
+func (p *process) Stop() {
+	_ = p.cmd.Process.Signal(os.Interrupt)
+	grace := stopGrace
+	go func() {
+		select {
+		case <-p.done:
+		case <-time.After(grace):
+			_ = p.cmd.Process.Kill()
+		}
+	}()
+}
 
 func (p *process) Ready() <-chan struct{} { return p.ready }
 
