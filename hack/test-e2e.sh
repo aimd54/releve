@@ -21,6 +21,7 @@ profile=e2e
 node_image=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
 registry_image=registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 forgejo_image=codeberg.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+busybox_image=busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
 sandbox_version=v1.0.13
 sandbox_sum=3d474efa7e5b5dae38e912d72ee1da9168ca5accf4c4dd3b029de320c48d7a25
 session_image=${SESSION_IMAGE:-releve-session}:e2e-${SESSION_TAG:-dev}
@@ -103,7 +104,7 @@ printf '[host."http://%s:5000"]\n' "$registry" |
   docker exec -i "$node" cp /dev/stdin "/etc/containerd/certs.d/localhost:$reg_port/hosts.toml"
 docker network connect kind "$registry" 2> /dev/null || true
 # A kept cluster starts each run with no forge and no sessions.
-kc delete namespace "$forge_ns" "$namespace" --ignore-not-found --wait=true --timeout=180s > /dev/null
+kc delete namespace "$forge_ns" "$namespace" e2e-control --ignore-not-found --wait=true --timeout=180s > /dev/null
 
 # push IMAGE NAME: pushes IMAGE as localhost:<port>/NAME and prints the
 # reference by digest the cluster pulls.
@@ -275,11 +276,38 @@ profiles:
     agent: opencode
     model: {gateway: "http://model.example.invalid:8080", name: e2e/stub}
     interface: opencode-web
-    egress: [example.invalid]
+    egress: [example.com, 10.0.0.1.nip.io, 169.254.169.254.nip.io]
     warm: 1
 EOF
 helm upgrade --install releve charts/releve --kube-context "kind-$cluster" -n "$namespace" \
   -f "$out/values.yaml" --wait --timeout 5m > /dev/null
+
+# A stand-in for a cloud's metadata service on the node, and a control
+# pod in a namespace with no policy: whatever it reaches, only a policy
+# keeps from a session.
+docker exec "$node" ip addr replace 169.254.169.254/32 dev lo
+kc create namespace e2e-control --dry-run=client -o yaml | kc apply -f - > /dev/null
+kc -n e2e-control apply -f - > /dev/null << EOF
+apiVersion: v1
+kind: Pod
+metadata: {name: metadata}
+spec:
+  hostNetwork: true
+  containers:
+    - name: nc
+      image: $busybox_image
+      command: [nc, -lk, -p, "80", -s, 169.254.169.254, -e, echo, ok]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: control}
+spec:
+  containers:
+    - name: probe
+      image: $session_ref
+      command: [sleep, infinity]
+EOF
+kc -n e2e-control wait --for=condition=Ready pod/metadata pod/control --timeout=180s > /dev/null
 
 # sandbox_pods: the session pods, with their claim, if any, and whether
 # the session container runs: "<name> <uid> <claim-uid or -> <running>".
@@ -402,6 +430,65 @@ if [ "$got" = "$want" ]; then
 else
   bad "a session user's rules are the Role's" "got:" "$got" "want:" "$want"
 fi
+
+# Direct egress: each target answers the control pod and times out from
+# the session.
+# stdin from /dev/null: the loop below reads its targets from stdin.
+# A proxied read waits 3 x NETPROBE_TIMEOUT, above Smokescreen's 10 s
+# dial timeout, so the 504 cases below read Smokescreen's answer.
+probe() { kc -n "$namespace" exec "$pod" -c session -- env NETPROBE_TIMEOUT=5s netprobe "$@" < /dev/null; }
+control() { kc -n e2e-control exec control -- env NETPROBE_TIMEOUT=5s netprobe "$@" < /dev/null; }
+api_ip=$(kc -n default get svc kubernetes -o jsonpath='{.spec.clusterIP}')
+node_ip=$(kc get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+dns_ip=$(kc -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')
+got=$(probe dns "$dns_ip:53")
+[ "$got" = answered ] || fail "the session reaches cluster DNS" "got: $got"
+while read -r mode addr desc; do
+  want=connected
+  [ "$mode" = dns ] && want=answered
+  got=$(control "$mode" "$addr")
+  [ "$got" = "$want" ] || fail "the control pod reaches $desc at $addr" "got: $got"
+  got=$(probe "$mode" "$addr")
+  if [ "$got" = timeout ]; then
+    pass "direct egress to $desc at $addr times out"
+  else
+    bad "direct egress to $desc at $addr times out" "got: $got"
+  fi
+done << EOF
+tcp $api_ip:443 the Kubernetes API by service
+tcp $node_ip:6443 the Kubernetes API by node
+tcp $node_ip:10250 the kubelet
+tcp 169.254.169.254:80 the metadata address
+tcp 1.1.1.1:443 a host on 443
+dns 8.8.8.8:53 a resolver on the internet over UDP
+EOF
+
+# Through the proxy: the listed host answers over verified TLS; the rest
+# is refused, by the allowlist, by Smokescreen's address checks, or by
+# the proxy's policy (TCP 443 only).
+proxied() {
+  local desc=$1 want=$2 got
+  shift 2
+  got=$(probe "$@")
+  # want is a pattern: unquoted on purpose.
+  case $got in
+    $want) pass "$desc" ;;
+    *) bad "$desc" "netprobe $*: got $got, want $want" ;;
+  esac
+}
+proxied "through the proxy, the listed example.com answers" '200 tls [1-5][0-9][0-9]' connect example.com:443
+proxied "the proxy refuses a host off the list" 407 connect example.org:443
+proxied "the proxy refuses an IP literal" 407 connect 1.1.1.1:443
+proxied "the proxy refuses a listed name resolving to 10/8" 407 connect 10.0.0.1.nip.io:443
+proxied "the proxy refuses a listed name resolving to the metadata address" 407 connect 169.254.169.254.nip.io:443
+# The 504 cases mean something only if example.com answers on those
+# ports from outside the policies.
+for addr in example.com:80 example.com:8443; do
+  got=$(control tcp "$addr")
+  [ "$got" = connected ] || fail "the control pod reaches $addr" "got: $got"
+done
+proxied "the proxy does not carry plain HTTP to a listed host" 504 get http://example.com/
+proxied "the proxy does not reach a listed host on another port" 504 connect example.com:8443
 
 # open: the port-forward reaches the stub on the pod's localhost.
 # A subshell that execs releve, so that $! is releve and the interrupt
