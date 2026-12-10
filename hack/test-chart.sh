@@ -204,9 +204,9 @@ expect "the gate is a native sidecar running its pinned image" \
 expect "the gate holds the forge credential, read-only" \
   "$st | $gate"' | .volumeMounts[] | select(.name == "forge-credential") | .mountPath + " " + (.readOnly | tostring)' \
   "/etc/releve-gate/credential true"
-expect "the credential volume maps the Secret's key to the token file" \
+expect "the credential volume maps the Secret's key to the credential file" \
   "$st | $pod"' | .volumes[] | select(.name == "forge-credential") | .secret.secretName + " " + .secret.items[0].key + " " + .secret.items[0].path + " " + (.secret.defaultMode | tostring)' \
-  "releve-forge token token 288"
+  "releve-forge token credential 288"
 expect "the gate mounts the forge's CA, read-only" \
   "$st | $gate"' | .volumeMounts[] | select(.name == "forge-ca") | .mountPath + " " + (.readOnly | tostring)' \
   "/etc/releve-gate/forge-ca true"
@@ -227,7 +227,7 @@ else
 fi
 expect "the gate's configuration" \
   "$st | $gate"' | [.env[] | .name + "=" + .value] | join(",")' \
-  "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/token,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories,GIT_SSL_CAINFO=/etc/releve-gate/forge-ca/ca.crt"
+  "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/credential,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories,GIT_SSL_CAINFO=/etc/releve-gate/forge-ca/ca.crt"
 expect "the gate runs as its own user on a read-only root" \
   "$st | $gate"' | .securityContext | [(.runAsUser | tostring), (.readOnlyRootFilesystem | tostring)] | join(",")' "65532,true"
 expect "both containers read the annotations file" \
@@ -270,6 +270,36 @@ expect "warm pods: one by default, none when the profile asks" \
 refuse "a profile with no image for its agent" "profile opus-claude: no session image" \
   'images.session={"claudeCode":""}'
 refuse "a CA ConfigMap without a key" "caConfigMap" 'forge.caConfigMap={"name":"forge-ca"}'
+
+# GitHub App mode: the gate gets the app's variables and the key file,
+# and neither a token file nor a forge user.
+gate_env() { yq ea "$st | $gate"' | .env[] | select(.name == "'"$1"'") | .value' "$2"; }
+render --set-string forge.githubApp.appId=7 --set-string forge.githubApp.installationId=42 > "$out/app.yaml"
+[ "$(gate_env GATE_GITHUB_APP_ID "$out/app.yaml")" = 7 ] || { echo "FAIL app mode: GATE_GITHUB_APP_ID"; fails=$((fails + 1)); }
+[ "$(gate_env GATE_GITHUB_INSTALLATION_ID "$out/app.yaml")" = 42 ] || { echo "FAIL app mode: GATE_GITHUB_INSTALLATION_ID"; fails=$((fails + 1)); }
+[ "$(gate_env GATE_GITHUB_APP_KEY_FILE "$out/app.yaml")" = /etc/releve-gate/credential/credential ] || { echo "FAIL app mode: key file"; fails=$((fails + 1)); }
+[ -z "$(gate_env GATE_GITHUB_API_URL "$out/app.yaml")" ] || { echo "FAIL app mode renders GATE_GITHUB_API_URL unset"; fails=$((fails + 1)); }
+[ -z "$(gate_env GATE_TOKEN_FILE "$out/app.yaml")" ] || { echo "FAIL app mode renders GATE_TOKEN_FILE"; fails=$((fails + 1)); }
+[ -z "$(gate_env GATE_FORGE_USER "$out/app.yaml")" ] || { echo "FAIL app mode renders GATE_FORGE_USER"; fails=$((fails + 1)); }
+render --set-string forge.githubApp.appId=7 --set-string forge.githubApp.installationId=42 \
+  --set forge.githubApp.apiUrl=https://api.ghe.internal > "$out/app-url.yaml"
+[ "$(gate_env GATE_GITHUB_API_URL "$out/app-url.yaml")" = https://api.ghe.internal ] || { echo "FAIL app mode: GATE_GITHUB_API_URL"; fails=$((fails + 1)); }
+[ "$(gate_env GATE_TOKEN_FILE "$out/all.yaml")" = /etc/releve-gate/credential/credential ] || { echo "FAIL token mode: GATE_TOKEN_FILE"; fails=$((fails + 1)); }
+[ -z "$(gate_env GATE_GITHUB_APP_ID "$out/all.yaml")" ] || { echo "FAIL token mode renders GATE_GITHUB_APP_ID"; fails=$((fails + 1)); }
+render --set forge.githubApp.appId=7 --set forge.githubApp.installationId=42 > "$out/app-int.yaml"
+[ "$(gate_env GATE_GITHUB_INSTALLATION_ID "$out/app-int.yaml")" = 42 ] || { echo "FAIL app mode: numeric --set values"; fails=$((fails + 1)); }
+yq '.forge.githubApp = {"appId": 12345678, "installationId": 98765432}' "$values" > "$out/app-values.yaml"
+helm template releve "$chart" --namespace "$namespace" -f "$out/app-values.yaml" > "$out/app-file.yaml"
+got=$(gate_env GATE_GITHUB_APP_ID "$out/app-file.yaml"),$(gate_env GATE_GITHUB_INSTALLATION_ID "$out/app-file.yaml")
+[ "$got" = 12345678,98765432 ] || { echo "FAIL app mode: unquoted ids from a values file render as $got"; fails=$((fails + 1)); }
+# An app needs both ids, as decimal numbers, and an https API URL.
+refuse "an app id without an installation" "installationId" 'forge.githubApp={"appId":"7"}'
+refuse "an app id that is not a number" "appId" 'forge.githubApp={"appId":"x","installationId":"1"}'
+refuse "an app API URL that is not https" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"http://api.internal"}'
+refuse "a negative app id" "appId" 'forge.githubApp={"appId":-5,"installationId":1}'
+refuse "an app API URL with credentials" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"https://u:p@api.internal"}'
+refuse "an app with state and memory under different owners" "one owner" \
+  'forge.githubApp={"appId":"7","installationId":"1"}' 'memory.repository="other/memories"'
 
 # RBAC and the namespace (Task 5).
 role='select(.kind == "Role" and .metadata.name == "releve-session-user")'

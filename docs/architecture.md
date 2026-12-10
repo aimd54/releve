@@ -139,7 +139,7 @@ profile. A session pod has two containers:
 | Container | Runs | Mounts |
 | --- | --- | --- |
 | `session` | `session-init` and the agent, as user 1000 | the session volume as HOME (`/home/session`), the claim's annotations at `/etc/releve/annotations`, the profile's Secrets under `/run/releve/secrets/` |
-| `gate` | the push gate, a native sidecar, as user 65532 | the forge credential at `/etc/releve-gate/credential/token`, the forge's CA at `/etc/releve-gate/forge-ca/ca.crt` when `forge.caConfigMap` names one, the same annotations file |
+| `gate` | the push gate, a native sidecar, as user 65532 | the forge credential at `/etc/releve-gate/credential/credential`, the forge's CA at `/etc/releve-gate/forge-ca/ca.crt` when `forge.caConfigMap` names one, the same annotations file |
 
 Neither gets a service account token, and both run under the
 restricted Pod Security Standard. The template's network policy closes

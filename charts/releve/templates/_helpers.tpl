@@ -71,3 +71,8 @@ Takes (dict "root" $ "name" <name> "profile" <profile>).
 {{- end -}}
 {{- $image -}}
 {{- end -}}
+
+{{/* A numeric id as plain digits, whether it arrived as a string, an integer or a float. */}}
+{{- define "releve.id" -}}
+{{- if kindIs "string" . }}{{ . }}{{ else }}{{ int64 . }}{{ end -}}
+{{- end }}

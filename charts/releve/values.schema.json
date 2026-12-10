@@ -36,6 +36,16 @@
             "key": { "type": "string", "pattern": "^[-._A-Za-z0-9]+$" }
           }
         },
+        "githubApp": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["appId", "installationId"],
+          "properties": {
+            "appId": { "type": ["string", "integer"], "minimum": 1, "pattern": "^[0-9]+$" },
+            "installationId": { "type": ["string", "integer"], "minimum": 1, "pattern": "^[0-9]+$" },
+            "apiUrl": { "type": "string", "pattern": "^https://[^/@]+(/|$)" }
+          }
+        },
         "caConfigMap": {
           "type": "object",
           "additionalProperties": false,

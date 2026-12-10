@@ -91,10 +91,26 @@ spec:
               value: /var/lib/releve-gate/hooks
             - name: GATE_FORGE_URL
               value: {{ $.Values.forge.url | quote }}
+            {{- with $.Values.forge.githubApp }}
+            {{- if ne (first (splitList "/" $.Values.state.repository)) (first (splitList "/" $.Values.memory.repository)) }}
+            {{- fail "forge.githubApp: state.repository and memory.repository must have one owner" }}
+            {{- end }}
+            - name: GATE_GITHUB_APP_ID
+              value: {{ include "releve.id" .appId | quote }}
+            - name: GATE_GITHUB_INSTALLATION_ID
+              value: {{ include "releve.id" .installationId | quote }}
+            - name: GATE_GITHUB_APP_KEY_FILE
+              value: /etc/releve-gate/credential/credential
+            {{- with .apiUrl }}
+            - name: GATE_GITHUB_API_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- else }}
             - name: GATE_FORGE_USER
               value: {{ $.Values.forge.user | quote }}
             - name: GATE_TOKEN_FILE
-              value: /etc/releve-gate/credential/token
+              value: /etc/releve-gate/credential/credential
+            {{- end }}
             - name: GATE_STATE_REPO
               value: {{ $.Values.state.repository | quote }}
             - name: GATE_STATE_BRANCH
@@ -218,7 +234,7 @@ spec:
             defaultMode: 288
             items:
               - key: {{ $.Values.forge.credentialSecret.key }}
-                path: token
+                path: credential
         {{- with $.Values.forge.caConfigMap }}
         - name: forge-ca
           configMap:

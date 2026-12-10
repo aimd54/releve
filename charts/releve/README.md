@@ -36,7 +36,8 @@ Once:
 | `images.session.claudeCode`, `images.session.opencode` | Session image per agent, by digest |
 | `images.gate`, `images.proxy` | Push gate and proxy images, by digest |
 | `forge.url`, `forge.user` | The forge (https) and the sessions' account |
-| `forge.credentialSecret` | Secret and key holding the account's token, created by hand |
+| `forge.credentialSecret` | Secret and key holding the account's token, or the GitHub App's private key, created by hand |
+| `forge.githubApp` | `appId`, `installationId` and optionally `apiUrl` of a GitHub App, in place of the account's token |
 | `forge.caConfigMap` | ConfigMap name and key of the CA that signed the forge's certificate, for a forge behind a private CA; mounted into the push gate only |
 | `forge.egress` | NetworkPolicy egress rules that reach the forge |
 | `author`, `committer` | Name and email of the user and of the account |
@@ -53,6 +54,26 @@ Allowlists hold host names only: an IP literal, a port or a glob other
 than a leading `*.` fails the render. Claude Code profiles get
 Anthropic's API and login hosts added. Values belonging to an
 installation stay in that installation's own repository.
+
+## GitHub App
+
+With `forge.githubApp` set, the push gate mints an installation token
+per session, limited to the session's repositories, in place of the
+account's token; `forge.user` is then unused, but the schema still
+requires a placeholder value. Create the Secret from the
+app's private key; the key name is the value of
+`forge.credentialSecret.key`:
+
+```sh
+kubectl create secret generic releve-forge \
+  --from-file=token=app.pem
+```
+
+Give the app the permissions Contents (read and write) and Metadata
+(read), and install it on the owner of the session, state and memory
+repositories. `appId` and `installationId` are decimal numbers. The gate
+reaches `apiUrl` (default `https://api.github.com`) as well as
+`forge.url`, so `forge.egress` must allow both.
 
 ## Checks
 
