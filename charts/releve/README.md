@@ -88,9 +88,10 @@ Give the app the permissions Contents (read and write) and Metadata
 (read), and install it on the account that owns the configured state
 and memory repositories. The gate refuses a session repository whose
 owner differs from that owner; it does not check that the
-installation's account matches it. `appId` and `installationId` are decimal numbers. The gate
-reaches `apiUrl` (default `https://api.github.com`) as well as
-`forge.url`, so `forge.egress` must allow both.
+installation's account matches it. `appId` and `installationId` are
+decimal numbers. The gate reaches `apiUrl` (default
+`https://api.github.com`) as well as `forge.url`, so `forge.egress` must
+allow both.
 
 ## Checks
 
