@@ -9,7 +9,7 @@
 | Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
 | Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
-| Signed releases | not started |
+| Signed releases | built and checked on a local registry in CI; no release published yet |
 
 ## After the first version
 

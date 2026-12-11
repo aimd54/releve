@@ -9,10 +9,11 @@ model and implemented on another.
 
 ## Status
 
-Under construction; there is no release. The push gate,
-`releve-gate`, serves git to a session on localhost, holds the forge
-credential, and forwards only the pushes the session may make. The
-session image runs `session-init`, which prepares the workspace
+Under construction; no release has been published yet. A tag runs a
+workflow that releases signed images, the chart by digest and the
+binaries. The push gate, `releve-gate`, serves git to a session on
+localhost, holds the forge credential, and forwards only the pushes
+the session may make. The session image runs `session-init`, which prepares the workspace
 through the gate and starts the agent in tmux. The chart renders each
 profile into an Agent Sandbox template and warm pool, behind an egress
 proxy of its own. The command-line tool, `releve`, claims a session for
@@ -37,6 +38,37 @@ bin/releve stop
 
 A command without a session name acts on the session of the current
 repository and branch.
+
+## Install
+
+Once a release exists, the chart installs from its OCI reference; its
+defaults already name the images by digest:
+
+```sh
+helm install releve oci://ghcr.io/aimd54/charts/releve --version <v>
+```
+
+Images and the chart are signed keylessly by the release workflow, and
+each image has an SPDX SBOM attested to its digest. Images are
+linux/amd64 only. To verify the chart, and then an image, by digest:
+
+```sh
+cosign verify ghcr.io/aimd54/charts/releve@sha256:<digest> \
+  --certificate-identity-regexp '^https://github\.com/aimd54/releve/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+cosign verify ghcr.io/aimd54/releve-gate@sha256:<digest> \
+  --certificate-identity-regexp '^https://github\.com/aimd54/releve/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+cosign verify-attestation --type spdxjson \
+  ghcr.io/aimd54/releve-gate@sha256:<digest> \
+  --certificate-identity-regexp '^https://github\.com/aimd54/releve/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The images are `releve-gate`, `releve-proxy`,
+`releve-session-claude-code` and `releve-session-opencode`.
 
 ## About
 

@@ -71,6 +71,14 @@ mirror's refs move only when the forge accepted.
 Deletions are refused everywhere, and any other repository gets HTTP
 403.
 
+With `forge.githubApp` set, the gate holds a GitHub App's private key
+and mints an installation token per session, limited to the session's
+three repositories and renewed ten minutes before it expires. The app
+must be installed on the account that owns the configured state and
+memory repositories; the gate refuses a session repository whose owner
+differs from that owner, and it does not check that the installation's
+account matches it.
+
 ## Session start
 
 `session-init` is the session container's entrypoint, under tini. On
@@ -160,6 +168,33 @@ read and delete claims, read pods, and exec and port-forward into them;
 it grants nothing on Secrets, templates or warm pools. A default-deny
 policy covers the rest of the namespace. The values are described in
 [charts/releve/README.md](../charts/releve/README.md).
+
+## Releases
+
+A tag `v*` runs `.github/workflows/release.yml`. Its first job lets the
+tag through only if the commit is reachable from `main` and the latest
+run of `ci.yml` triggered by push on that exact commit concluded
+successfully; a run started again by hand through `workflow_dispatch`
+is not accepted. The images job then builds the gate, the proxy and the
+two session images for linux/amd64, pushes them to `ghcr.io/aimd54`,
+signs each digest keylessly with the workflow's identity and attests an
+SPDX SBOM to it. The chart job packages the chart with all four images
+by digest as its defaults, pushes it to `ghcr.io/aimd54/charts`, and
+signs its digest and `images.yaml`, which lists the digests. The last
+job runs goreleaser for the command-line binaries, signs
+`checksums.txt`, and creates the GitHub release as a draft that it
+publishes once the image digests and the chart's reference are
+attached.
+
+A deployment pins a release by installing the chart at a version, or at
+its digest: the images the chart names are digests, so a tag moved
+afterwards changes nothing. `make test-release` runs the same scripts
+against a local `registry:2` with a key pair made for the run. That
+registry has no referrers API, so cosign stores signatures and
+attestations under the tag `sha256-<hex>`, and the test verifies by
+digest. It also checks that an unsigned image, another key and a
+missing SBOM are each refused. The decision is in
+[ADR 0007](adr/0007-signed-releases.md).
 
 ## Command-line tool
 

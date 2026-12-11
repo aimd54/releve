@@ -5,6 +5,21 @@ Renders each profile into an Agent Sandbox `SandboxTemplate` and a
 proxy (Smokescreen) per profile. Install it into the sessions'
 namespace, after Agent Sandbox with its extensions.
 
+## Installing from the registry
+
+Each release pushes the chart to `ghcr.io/aimd54/charts`, signed, with
+its image values already set to the digests of the images released with
+it:
+
+```sh
+helm install releve oci://ghcr.io/aimd54/charts/releve --version <v> \
+  -n <namespace> -f values.yaml
+```
+
+The images are linux/amd64 only. The README at the repository root
+gives the cosign commands that verify the chart and each image by
+digest.
+
 ## What it renders
 
 Per profile:
@@ -70,8 +85,10 @@ kubectl create secret generic releve-forge \
 ```
 
 Give the app the permissions Contents (read and write) and Metadata
-(read), and install it on the owner of the session, state and memory
-repositories. `appId` and `installationId` are decimal numbers. The gate
+(read), and install it on the account that owns the configured state
+and memory repositories. The gate refuses a session repository whose
+owner differs from that owner; it does not check that the
+installation's account matches it. `appId` and `installationId` are decimal numbers. The gate
 reaches `apiUrl` (default `https://api.github.com`) as well as
 `forge.url`, so `forge.egress` must allow both.
 
