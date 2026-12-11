@@ -4,6 +4,7 @@
 package gate_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -194,5 +195,15 @@ func TestConfigFromEnvAppModeRefusals(t *testing.T) {
 		if _, err := gate.ConfigFromEnv(appEnv(over)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestAppTokenFileLiesOutsideATrailingSlashRoot(t *testing.T) {
+	c, err := gate.ConfigFromEnv(appEnv(map[string]string{"GATE_ROOT": "/var/lib/releve-gate/mirrors/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.AppTokenFile(); got != "/var/lib/releve-gate/app-token" || strings.HasPrefix(got, filepath.Clean(c.Root)+"/") {
+		t.Fatalf("AppTokenFile = %q with Root %q, want a path outside Root", got, c.Root)
 	}
 }

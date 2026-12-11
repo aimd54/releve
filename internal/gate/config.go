@@ -118,7 +118,9 @@ func (c Config) AppMode() bool { return c.AppKeyFile != "" }
 
 // AppTokenFile is where the gate keeps the current minted token, beside
 // the mirrors and outside what git http-backend serves.
-func (c Config) AppTokenFile() string { return filepath.Join(filepath.Dir(c.Root), "app-token") }
+func (c Config) AppTokenFile() string {
+	return filepath.Join(filepath.Dir(filepath.Clean(c.Root)), "app-token")
+}
 
 // ForgeConfig is the configuration the mirrors and the hook use to reach
 // the forge: in app mode, the minted token's file and user in place of

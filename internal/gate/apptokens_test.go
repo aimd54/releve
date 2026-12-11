@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -104,8 +105,20 @@ func TestAppModeRefusesWhenMintingFails(t *testing.T) {
 	a := newAppForge(t)
 	a.status.Store(http.StatusForbidden)
 	f := newAppFixture(t, a, sessionAnnotations())
-	if got := status(t, f.url+"/alice/proj.git/info/refs?service=git-upload-pack"); got != http.StatusBadGateway {
-		t.Fatalf("info/refs with a refused mint = %d, want %d", got, http.StatusBadGateway)
+	resp, err := http.Get(f.url + "/alice/proj.git/info/refs?service=git-upload-pack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("info/refs with a refused mint = %d, want %d", resp.StatusCode, http.StatusBadGateway)
+	}
+	if got := strings.TrimSpace(string(body)); got != "minting a forge token failed" {
+		t.Fatalf("502 body = %q, want the constant text without the upstream error", got)
 	}
 	if a.mints.Load() != 1 {
 		t.Fatalf("the refused mint was attempted %d times, want 1", a.mints.Load())
