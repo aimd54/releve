@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 )
 
-// writeFile replaces path's content atomically, with mode perm.
+// writeFile replaces path's content atomically, with mode perm, the
+// content on disk before the rename.
 func writeFile(path string, data []byte, perm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -21,6 +22,10 @@ func writeFile(path string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("sessioninit: %w", err)
 	}
 	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("sessioninit: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("sessioninit: %w", err)
 	}
