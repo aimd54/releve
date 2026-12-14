@@ -56,11 +56,7 @@ release:
   mode: keep-existing
   header: |
     Images and the chart are referenced by digest; the digests are in
-    `images.yaml` below. A Claude session running an image older than
-    this release lacks the network switches (telemetry, error reporting,
-    auto-update, claude.ai MCP servers) in its environment, which
-    `releve login` and `logout` read when they run in it: `releve stop`
-    and `start` move the session to the new image.
+    `images.yaml` below.
 
 changelog:
   use: git
