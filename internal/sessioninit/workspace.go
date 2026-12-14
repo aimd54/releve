@@ -84,6 +84,20 @@ func SetupGit(ctx context.Context, c Config) error {
 			return fmt.Errorf("sessioninit: %w", err)
 		}
 	}
+	// Drop the rewrite of the forge's URLs to an earlier gate URL.
+	rules, err := git(ctx, c.Home, "config", "--global", "--get-regexp", `^url\..*\.insteadof$`)
+	if err != nil {
+		return fmt.Errorf("sessioninit: %w", err)
+	}
+	for _, line := range strings.Split(rules, "\n") {
+		key, value, _ := strings.Cut(line, " ")
+		if value != c.ForgeURL+"/" || key == "url."+c.GateURL+"/.insteadof" {
+			continue
+		}
+		if _, err := git(ctx, c.Home, "config", "--global", "--unset-all", key); err != nil {
+			return fmt.Errorf("sessioninit: %w", err)
+		}
+	}
 	return nil
 }
 

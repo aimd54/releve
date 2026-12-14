@@ -77,6 +77,19 @@ func TestSetupGitConfiguresIdentityAndGate(t *testing.T) {
 	}
 }
 
+func TestSetupGitDropsAnEarlierGateURL(t *testing.T) {
+	c, _ := testWorkspace(t)
+	old := c.GateURL
+	c.GateURL = "https://gate.invalid"
+	if err := SetupGit(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	got := sessionGit(t, c.Home, "config", "--global", "--get-regexp", `^url\..*\.insteadof$`)
+	if want := "url.https://gate.invalid/.insteadof https://forge.invalid/"; got != want {
+		t.Fatalf("insteadOf rules after the gate moved from %s:\n%s\nwant only %q", old, got, want)
+	}
+}
+
 func TestCommitsCarryAuthorCommitterAndOneSignoff(t *testing.T) {
 	testWorkspace(t)
 	repo := t.TempDir()
