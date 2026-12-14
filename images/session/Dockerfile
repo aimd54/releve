@@ -10,6 +10,8 @@ COPY go.mod ./
 COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/session-init ./cmd/session-init
+# session-init for its bats suite, which also accepts a file: gate.
+RUN CGO_ENABLED=0 go build -tags testgate -trimpath -ldflags='-s -w' -o /out/session-init-test ./cmd/session-init
 
 # The end to end test's stub agent and netprobe; only the e2e target
 # uses them.
@@ -88,6 +90,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ADD https://github.com/bats-core/bats-core.git#eb7f42f8d608ac693d7a4b67474f6714ea68cfc5 /opt/bats-core
 RUN /opt/bats-core/install.sh /usr/local
+COPY --from=build /out/session-init-test /usr/local/bin/session-init
 COPY tests/session-init/ /tests/session-init/
 USER 1000:1000
 ENV BATS_TEST_TIMEOUT=120

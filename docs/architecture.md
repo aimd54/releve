@@ -111,7 +111,12 @@ every start of the pod it:
 7. for Claude Code, waits for a login, then continues the workspace's
    last conversation if there is one;
 8. starts the agent in the tmux session `releve`, and exits with an
-   error when that session ends, so that the pod restarts it.
+   error when that session ends, so that the pod restarts it. opencode
+   gets its password as `OPENCODE_PASSWORD`, which is then removed from
+   tmux's global environment so that later tmux windows do not inherit
+   it. The tmux server's process environment and `opencode serve`'s own
+   keep the variable, so the agent and its tools can still read the
+   password.
 
 On SIGTERM or SIGINT it stops tmux and exits 0.
 
@@ -127,7 +132,7 @@ the branch as flags, so neither falls back to an environment variable.
 | `RELEVE_AGENT` | `claude-code` or `opencode` | required |
 | `RELEVE_INTERFACE` | `remote-control` or `terminal` for Claude Code, `opencode-web` for opencode | required |
 | `RELEVE_FORGE_URL` | The forge's base URL | required |
-| `RELEVE_GATE_URL` | The push gate's base URL | `http://127.0.0.1:8099` |
+| `RELEVE_GATE_URL` | The push gate's base URL, `http` only (the bats suite's build, tag `testgate`, also accepts `file:`) | `http://127.0.0.1:8099` |
 | `RELEVE_STATE_REPO`, `RELEVE_STATE_BRANCH` | gellee's state repository, `owner/name`, and its branch | none, `main` |
 | `RELEVE_MEMORY_REPO` | The memory store, `owner/name`; needs `RELEVE_STATE_REPO` | none |
 | `RELEVE_AUTHOR_NAME`, `RELEVE_AUTHOR_EMAIL` | The author of the session's commits | required |

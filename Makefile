@@ -25,6 +25,7 @@ fmt-check: ## Fail if any Go file needs gofmt
 .PHONY: vet
 vet: ## Run go vet
 	go vet ./...
+	go vet -tags testgate ./internal/sessioninit/
 
 .PHONY: lint
 lint: ## Run golangci-lint

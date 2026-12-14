@@ -95,6 +95,7 @@ func TestConfigFromEnvRefuses(t *testing.T) {
 		{"forge over ftp", map[string]string{"RELEVE_FORGE_URL": "ftp://forge.internal"}, "RELEVE_FORGE_URL: scheme"},
 		{"forge with credentials", map[string]string{"RELEVE_FORGE_URL": "https://u:p@forge.internal"}, "no credentials"},
 		{"gate over https", map[string]string{"RELEVE_GATE_URL": "https://127.0.0.1:8099"}, "RELEVE_GATE_URL: scheme"},
+		{"gate on the filesystem", map[string]string{"RELEVE_GATE_URL": "file:///srv/gate"}, "RELEVE_GATE_URL: scheme"},
 		{"state repository without owner", map[string]string{"RELEVE_STATE_REPO": "state"}, "RELEVE_STATE_REPO"},
 		{"state branch as an option", map[string]string{"RELEVE_STATE_BRANCH": "-x"}, "RELEVE_STATE_BRANCH"},
 		{"author email", map[string]string{"RELEVE_AUTHOR_EMAIL": "ada"}, "RELEVE_AUTHOR_EMAIL"},

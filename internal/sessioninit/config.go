@@ -143,7 +143,7 @@ func (c Config) validate() error {
 	if err := checkURL("RELEVE_FORGE_URL", c.ForgeURL, "https", "http"); err != nil {
 		return err
 	}
-	if err := checkURL("RELEVE_GATE_URL", c.GateURL, "http", "file"); err != nil {
+	if err := checkURL("RELEVE_GATE_URL", c.GateURL, gateSchemes...); err != nil {
 		return err
 	}
 	if c.StateRepo != "" && !session.ValidRepository(c.StateRepo) {

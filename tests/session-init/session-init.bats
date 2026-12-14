@@ -132,6 +132,10 @@ setup() {
   pw=$(cat "$pw_file")
   grep -qx "env: OPENCODE_PASSWORD=$pw" "$RELEVE_STUB_LOG"
   grep -qx 'env: OPENCODE_DISABLE_MODELS_FETCH=1' "$RELEVE_STUB_LOG"
+  [ "$(tmux show-environment -g OPENCODE_DISABLE_MODELS_FETCH)" = OPENCODE_DISABLE_MODELS_FETCH=1 ]
+  run tmux show-environment -g OPENCODE_PASSWORD
+  [ "$status" -ne 0 ]
+  [ "$output" = 'unknown variable: OPENCODE_PASSWORD' ]
   cfg=$HOME/.config/opencode/opencode.jsonc
   [ "$(jq -r '.model' "$cfg")" = releve/default ]
   [ "$(jq -r '.providers.releve.settings.baseURL' "$cfg")" = http://gateway.invalid:8080/v1 ]
