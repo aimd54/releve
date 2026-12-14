@@ -103,6 +103,9 @@ func TestSetupOpencodeKeepsItsPassword(t *testing.T) {
 	if got := mode(t, file); got != 0o600 {
 		t.Errorf("password file mode %v", got)
 	}
+	if got := mode(t, filepath.Dir(file)); got != 0o700 {
+		t.Errorf("password directory mode %v", got)
+	}
 	cfg := filepath.Join(c.Home, ".config", "opencode", "opencode.jsonc")
 	if m := readJSON(t, cfg); at(m, "providers", "releve", "models", "default", "modelID") != "local/qwen" {
 		t.Errorf("config: %v", m)
@@ -112,6 +115,37 @@ func TestSetupOpencodeKeepsItsPassword(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(c.Home, ".claude", "skills", "handoff")); err != nil {
 		t.Errorf("skill link: %v", err)
+	}
+}
+
+func TestSetupClaudeReplacesALinkToAnotherSkill(t *testing.T) {
+	c := Config{Home: t.TempDir(), StateRepo: "team/state", GelleeDir: "/opt/gellee"}
+	link := filepath.Join(c.Home, ".claude", "skills", "handoff")
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/old/gellee/skills/handoff", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.Readlink(link); err != nil || got != "/opt/gellee/skills/handoff" {
+		t.Errorf("skill link: %q, %v", got, err)
+	}
+}
+
+func TestSetupClaudeKeepsADirectoryAtTheSkillPath(t *testing.T) {
+	c := Config{Home: t.TempDir(), StateRepo: "team/state", GelleeDir: "/opt/gellee"}
+	dir := filepath.Join(c.Home, ".claude", "skills", "handoff")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		t.Errorf("the directory at the skill path was replaced: %v, %v", fi, err)
 	}
 }
 

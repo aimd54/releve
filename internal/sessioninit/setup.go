@@ -127,13 +127,22 @@ func linkPlugin(c Config) error {
 		filepath.Join(c.Home, ".config", "opencode", "plugins", "gellee-status.ts"))
 }
 
-// linkOnce makes link point to target unless something is already there.
+// linkOnce makes link point to target. A symbolic link to another
+// target is replaced; anything else already at link is kept.
 func linkOnce(target, link string) error {
 	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
 		return fmt.Errorf("sessioninit: %w", err)
 	}
-	if _, err := os.Lstat(link); err == nil {
-		return nil
+	if fi, err := os.Lstat(link); err == nil {
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		if got, err := os.Readlink(link); err == nil && got == target {
+			return nil
+		}
+		if err := os.Remove(link); err != nil {
+			return fmt.Errorf("sessioninit: %w", err)
+		}
 	}
 	if err := os.Symlink(target, link); err != nil {
 		return fmt.Errorf("sessioninit: %w", err)
