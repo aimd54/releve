@@ -298,6 +298,8 @@ refuse "an app id that is not a number" "appId" 'forge.githubApp={"appId":"x","i
 refuse "an app API URL that is not https" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"http://api.internal"}'
 refuse "a negative app id" "appId" 'forge.githubApp={"appId":-5,"installationId":1}'
 refuse "an app API URL with credentials" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"https://u:p@api.internal"}'
+refuse "an app API URL with a query" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"https://api.internal/v3?x=1"}'
+refuse "an app API URL with a space in its path" "apiUrl" 'forge.githubApp={"appId":"7","installationId":"1","apiUrl":"https://api.internal/a b"}'
 refuse "an app with state and memory under different owners" "one owner" \
   'forge.githubApp={"appId":"7","installationId":"1"}' 'memory.repository="other/memories"'
 
