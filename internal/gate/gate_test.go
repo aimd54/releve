@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -69,6 +70,18 @@ type fixture struct {
 	forge *gittest.Forge
 	cfg   gate.Config
 	url   string
+}
+
+// captureLog sends the standard logger's lines, without timestamps, to
+// the returned buffer until t ends.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	w, flags := log.Writer(), log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(w); log.SetFlags(flags) })
+	return &buf
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -472,6 +485,18 @@ func TestAWrongTokenFailsAtTheForge(t *testing.T) {
 	writeFile(t, f.cfg.TokenFile, "wrong\n")
 	if out, code := gittest.Run(t, "", "clone", "--quiet", f.url+"/alice/proj.git", filepath.Join(t.TempDir(), "w")); code == 0 {
 		t.Fatalf("clone through the gate with a wrong token succeeded\n%s", out)
+	}
+}
+
+func TestAFailedRefreshIsLoggedWithOnePrefix(t *testing.T) {
+	f := newFixture(t)
+	writeFile(t, f.cfg.TokenFile, "")
+	logged := captureLog(t)
+	if out, code := gittest.Run(t, "", "clone", "--quiet", f.url+"/alice/proj.git", filepath.Join(t.TempDir(), "w")); code == 0 {
+		t.Fatalf("clone through the gate with an empty token file succeeded\n%s", out)
+	}
+	if got, want := strings.TrimSpace(logged.String()), "gate: refresh alice/proj: the token file is empty"; got != want {
+		t.Fatalf("log = %q, want %q", got, want)
 	}
 }
 

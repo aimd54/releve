@@ -67,14 +67,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.tokens != nil {
 		if err := h.tokens.Ensure(r.Context(), []string{s.Repository, h.cfg.StateRepo, h.cfg.MemoryRepo}); err != nil {
-			log.Printf("gate: %v", err)
+			log.Print(err)
 			http.Error(w, "minting a forge token failed", http.StatusBadGateway)
 			return
 		}
 	}
 	if strings.HasSuffix(r.URL.Path, "/info/refs") {
 		if err := h.mirrors.Refresh(r.Context(), repo); err != nil {
-			log.Printf("gate: refresh %s: %v", repo, err)
+			// Refresh's errors carry the gate: prefix except git's own.
+			log.Printf("gate: refresh %s: %s", repo, strings.TrimPrefix(err.Error(), "gate: "))
 			http.Error(w, "fetch from the forge failed", http.StatusBadGateway)
 			return
 		}

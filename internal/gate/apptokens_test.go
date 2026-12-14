@@ -105,6 +105,7 @@ func TestAppModeRefusesWhenMintingFails(t *testing.T) {
 	a := newAppForge(t)
 	a.status.Store(http.StatusForbidden)
 	f := newAppFixture(t, a, sessionAnnotations())
+	logged := captureLog(t)
 	resp, err := http.Get(f.url + "/alice/proj.git/info/refs?service=git-upload-pack")
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +123,9 @@ func TestAppModeRefusesWhenMintingFails(t *testing.T) {
 	}
 	if a.mints.Load() != 1 {
 		t.Fatalf("the refused mint was attempted %d times, want 1", a.mints.Load())
+	}
+	if got := logged.String(); !strings.HasPrefix(got, "gate: mint app token: 403 ") {
+		t.Fatalf("log = %q, want one line starting with the gate's prefix once", got)
 	}
 }
 
