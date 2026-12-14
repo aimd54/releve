@@ -37,10 +37,11 @@ failed part way. How the release workflow works is described in
    `releve-session-opencode` and `charts/releve` are created private. Make
    each one public in its package settings.
 
-A pushed tag is final: never delete, move or force-update anything under
-`refs/tags/v*`. The signatures name the tag in their identity, and a
-reader finds a release by it; a tag that can be repointed makes
-verifying it meaningless.
+A pushed tag is final. Deleting, moving or force-updating anything under
+`refs/tags/v*` is refused by the repository's `protect-release-tags`
+ruleset. The signatures name the tag in their identity, and a reader
+finds a release by it; a tag that can be repointed makes verifying it
+meaningless.
 
 ## What each job leaves behind
 
@@ -99,8 +100,8 @@ When the fix needs a new commit, or the run is too old to re-run:
 
 1. Delete the draft release, if there is one, with
    `gh release delete v0.1.0 --yes`. The tag stays, without a release.
-2. Release the fixed commit under the next patch version. Reusing the
-   abandoned number would mean moving its tag.
+2. Release the fixed commit under the next patch version. The abandoned
+   number keeps its tag, which cannot be moved.
 3. The images and chart of the abandoned version stay in GHCR. Delete
    them from each package's settings, or leave them: no published
    release refers to them.
