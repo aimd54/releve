@@ -152,6 +152,23 @@ jobs:
       - name: Format, vet, tidy, unit tests
         run: make fmt-check vet tidy-check test
 
+  public-gate:
+    name: Publication gate tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install gitleaks
+        run: ci/scripts/install-gitleaks
+      - name: Check which sign-offs the gate accepts
+        run: make test-public-gate
+
   image:
     name: Gate image
     needs: changes
@@ -275,7 +292,7 @@ jobs:
   # until someone adds another and forgets to add it to the branch rule.
   gate:
     name: CI gate
-    needs: [changes, lint, test, image, session, chart, release, e2e, govulncheck]
+    needs: [changes, lint, test, public-gate, image, session, chart, release, e2e, govulncheck]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

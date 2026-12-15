@@ -16,7 +16,9 @@ concurrency:
   cancel-in-progress: false
 
 # Branches of this repository are checked with the deny-list from the
-# GATE_DENYLIST secret. Pull requests from forks get no secrets and are
+# GATE_DENYLIST secret. Runs started by Dependabot read the secret of the
+# same name from the repository's Dependabot secrets, and fail while it is
+# missing. Pull requests from forks get no secrets and are
 # never shown the deny-list's verdict: the job runs the other checks,
 # then fails, and a maintainer re-pushes the commits as a branch here.
 # The job never uses pull_request_target.

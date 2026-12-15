@@ -17,6 +17,9 @@ export GIT_NO_REPLACE_OBJECTS=1
 
 maintainers=(1679489+aimd54@users.noreply.github.com)
 github_committer=noreply@github.com
+# Dependabot signs off with an address other than its author address.
+dependabot_author='dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
+dependabot_signoff='dependabot[bot] <support@github.com>'
 # Built in two parts so this file does not carry the marker it rejects.
 allow_marker="gitleaks"':allow'
 
@@ -167,7 +170,9 @@ is_maintainer() { local m; for m in "${maintainers[@]}"; do [ "${1,,}" = "${m,,}
 for c in "${commits[@]}"; do
   IFS=$'\x1f' read -r an ae adate _ ce cdate <<<"$(git log -1 --format='%an%x1f%ae%x1f%ai%x1f%cn%x1f%ce%x1f%ci' "$c")"
   sob=$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly,separator=%x0a)' "$c")
-  grep -qxF -- "$an <$ae>" <<<"$sob" || fail "metadata: commit $c has no Signed-off-by matching its author"
+  signer="$an <$ae>"
+  [ "$signer" != "$dependabot_author" ] || signer=$dependabot_signoff
+  grep -qxF -- "$signer" <<<"$sob" || fail "metadata: commit $c has no Signed-off-by matching its author"
   if [ "$ce" != "$ae" ] && ! is_maintainer "$ce" && [ "$ce" != "$github_committer" ]; then
     fail "metadata: commit $c has a committer who is neither its author, a maintainer nor GitHub"
   fi

@@ -55,6 +55,10 @@ test-chart-cluster: ## Check the chart on kind: strict server-side dry run, rest
 test-e2e: image-gate image-proxy image-session-e2e ## End to end on kind: the lifecycle against Agent Sandbox and Forgejo
 	hack/test-e2e.sh
 
+.PHONY: test-public-gate
+test-public-gate: ## Check which sign-offs the publication gate accepts
+	hack/test-public-gate.sh
+
 GATE_IMAGE ?= releve-gate:dev
 
 .PHONY: image-gate
@@ -101,4 +105,4 @@ test-release: ## The release on a local registry: signed images with an SBOM, th
 	hack/test-release.sh
 
 .PHONY: check
-check: fmt-check vet lint tidy-check test test-chart lint-docs ## Every local gate; CI runs the same
+check: fmt-check vet lint tidy-check test test-public-gate test-chart lint-docs ## Every local gate; CI runs the same
