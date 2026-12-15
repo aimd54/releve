@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 version: 2
+# The cooldown holds back version updates, never security updates.
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       go-minor-and-patch:
         update-types:
@@ -17,6 +20,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       # init, autobuild and analyze share one pinned commit and have to agree
       # on it: a change that moves one of them alone leaves the job failing
@@ -28,6 +33,16 @@ updates:
           - "github/codeql-action*"
 
   - package-ecosystem: docker
-    directory: /images/gate
+    directories:
+      - /images/gate
+      - /images/proxy
+      - /images/session
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # The three images build their Go binaries from one golang base.
+      golang-image:
+        patterns:
+          - golang
