@@ -107,7 +107,8 @@ every start of the pod it:
    skill, gellee's plugin that adds the project's status to every
    request, and a server password generated once, in
    `~/.config/releve/opencode-password`;
-6. runs `mise install` when the project has a `mise.toml`;
+6. runs `mise install` when the project has a `mise.toml`, a
+   `.mise.toml` or a `.tool-versions` at its root;
 7. for Claude Code, waits for a login, then continues the workspace's
    last conversation if there is one;
 8. starts the agent in the tmux session `releve`, and exits with an

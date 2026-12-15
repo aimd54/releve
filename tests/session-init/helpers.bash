@@ -74,6 +74,17 @@ make_gate() {
   fixture_git clone -q --bare "$work/memories" "$GATE/team/memories.git"
 }
 
+# tools_branch FILE LINE: the branch agent/tools of team/app, main plus
+# FILE holding LINE.
+tools_branch() {
+  local work=$BATS_TEST_TMPDIR/fixture/app
+  fixture_git -C "$work" checkout -q -b agent/tools main
+  printf '%s\n' "$2" >"$work/$1"
+  fixture_git -C "$work" add "$1"
+  fixture_git -C "$work" commit -q -m tools
+  fixture_git -C "$work" push -q "$GATE/team/app.git" agent/tools
+}
+
 # annotate [branch]: the claim's annotations, written whole as the
 # kubelet writes them.
 annotate() {

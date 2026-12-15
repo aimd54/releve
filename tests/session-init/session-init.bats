@@ -119,6 +119,32 @@ setup() {
   [ "$(grep -n '^mise: trust' "$RELEVE_STUB_LOG" | cut -d: -f1)" -lt "$(grep -n '^mise: install' "$RELEVE_STUB_LOG" | cut -d: -f1)" ]
 }
 
+@test "installs the project's tools from a .mise.toml" {
+  tools_branch .mise.toml '[tools]'
+  annotate agent/tools
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.mise.toml" "$WS" install "$WS")" ]
+}
+
+@test "installs the project's tools from a .tool-versions" {
+  tools_branch .tool-versions 'jq 1.7.1'
+  annotate agent/tools
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.tool-versions" "$WS" install "$WS")" ]
+}
+
+@test "does not run mise in a project without a mise configuration" {
+  annotate agent/new
+  login
+  start_init
+  wait_for 30 agent_started
+  run ! grep '^mise: ' "$RELEVE_STUB_LOG"
+}
+
 @test "opencode serves on localhost with the gateway's model and a password kept across restarts" {
   export RELEVE_AGENT=opencode RELEVE_INTERFACE=opencode-web
   export RELEVE_MODEL_GATEWAY=http://gateway.invalid:8080/v1 RELEVE_MODEL_NAME=local/qwen

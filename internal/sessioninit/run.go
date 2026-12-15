@@ -141,14 +141,27 @@ func WaitLogin(ctx context.Context, c Config, logf func(string, ...any)) error {
 	}
 }
 
-// InstallTools runs mise install in a workspace that has a mise.toml,
-// once mise trusts the file.
+// miseFiles are the configuration files, at the workspace's root, that
+// make a project one mise installs tools for.
+var miseFiles = []string{"mise.toml", ".mise.toml", ".tool-versions"}
+
+// InstallTools runs mise install in a workspace that has one of
+// miseFiles, once mise trusts it. Trusting one file trusts the
+// workspace's other mise files.
 func InstallTools(ctx context.Context, ws string) error {
-	file := filepath.Join(ws, "mise.toml")
-	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+	var file string
+	for _, name := range miseFiles {
+		_, err := os.Stat(filepath.Join(ws, name))
+		if err == nil {
+			file = filepath.Join(ws, name)
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("sessioninit: %w", err)
+		}
+	}
+	if file == "" {
 		return nil
-	} else if err != nil {
-		return fmt.Errorf("sessioninit: %w", err)
 	}
 	for _, args := range [][]string{{"trust", file}, {"install"}} {
 		cmd := exec.CommandContext(ctx, "mise", args...) //nolint:gosec // an argument vector built here, no shell
