@@ -182,10 +182,13 @@ tag through only if the commit is reachable from `main` and the latest
 run of `ci.yml` triggered by push on that exact commit concluded
 successfully; a run started again by hand through `workflow_dispatch`
 is not accepted. The images job then builds the gate, the proxy and the
-two session images for linux/amd64, pushes them to `ghcr.io/aimd54`,
-signs each digest keylessly with the workflow's identity and attests an
-SPDX SBOM to it. The chart job packages the chart with all four images
-by digest as its defaults, pushes it to `ghcr.io/aimd54/charts`, and
+opencode session image for linux/amd64, pushes them to
+`ghcr.io/aimd54`, signs each digest keylessly with the workflow's
+identity and attests an SPDX SBOM to it. Each installation builds the
+Claude Code session image itself
+([ADR 0008](adr/0008-claude-code-image-not-published.md)). The chart job
+packages the chart with the three images by digest as its defaults,
+pushes it to `ghcr.io/aimd54/charts`, and
 signs its digest and `images.yaml`, which lists the digests. The last
 job runs goreleaser for the command-line binaries, signs
 `checksums.txt`, and creates the GitHub release as a draft that it

@@ -27,7 +27,6 @@ trap 'command rm -rf "$work"' EXIT
 build=(docker buildx build --platform linux/amd64 -f "$dockerfile" -t "$reg/$name:$tag"
   --label "org.opencontainers.image.source=https://github.com/aimd54/releve"
   --label "org.opencontainers.image.version=$tag"
-  --label "org.opencontainers.image.licenses=Apache-2.0"
   --provenance=false --push --metadata-file "$work/meta.json")
 [ -n "$target" ] && build+=(--target "$target")
 "${build[@]}" "$context" >&2

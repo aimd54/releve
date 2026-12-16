@@ -64,7 +64,6 @@ jobs:
         include:
           - {name: gate, image: releve-gate, dockerfile: images/gate/Dockerfile, target: "", context: .}
           - {name: proxy, image: releve-proxy, dockerfile: images/proxy/Dockerfile, target: "", context: images/proxy}
-          - {name: claude-code, image: releve-session-claude-code, dockerfile: images/session/Dockerfile, target: claude-code, context: .}
           - {name: opencode, image: releve-session-opencode, dockerfile: images/session/Dockerfile, target: opencode, context: .}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,9 +133,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RELEASE_OUT"
-          for n in gate proxy claude-code opencode; do ci/scripts/verify-image "$(cat "ref-$n")"; done
+          for n in gate proxy opencode; do ci/scripts/verify-image "$(cat "ref-$n")"; done
           ci/scripts/release-chart ghcr.io/aimd54 "$VERSION" \
-            "$(cat ref-gate)" "$(cat ref-proxy)" "$(cat ref-claude-code)" "$(cat ref-opencode)" | tail -1 > "$RELEASE_OUT/chart"
+            "$(cat ref-gate)" "$(cat ref-proxy)" "$(cat ref-opencode)" | tail -1 > "$RELEASE_OUT/chart"
           cosign sign-blob --yes --bundle "$RELEASE_OUT/images.yaml.sigstore.json" "$RELEASE_OUT/images.yaml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

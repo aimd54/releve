@@ -15,6 +15,7 @@ RUN apk add --no-cache git git-daemon \
  && mkdir -p /var/lib/releve-gate \
  && chown 65532:65532 /var/lib/releve-gate
 COPY --from=build /out/releve-gate /usr/local/bin/releve-gate
+COPY LICENSE NOTICE /usr/share/licenses/releve/
 ENV HOME=/var/lib/releve-gate
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/releve-gate"]

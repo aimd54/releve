@@ -37,6 +37,9 @@ for image in "$claude_image" "$opencode_image"; do
   *) fail "$image: gellee has no flush, want v0.4.0: $out" ;;
   esac
   run "$image" test -f /opt/gellee/opencode/gellee-status.ts || fail "$image lacks gellee's opencode plugin"
+  for part in releve gellee mise; do
+    run "$image" test -s "/usr/share/licenses/$part/LICENSE" || fail "$image lacks the licence of $part"
+  done
   out=$(docker run --rm "$image" 2>&1 || true)
   case $out in
   *RELEVE_ANNOTATIONS*) ;;
@@ -49,6 +52,7 @@ for v in DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 ENA
 done
 version=$(run "$claude_image" claude --version)
 case $version in 2.1.337*) ;; *) fail "claude is $version, want 2.1.337" ;; esac
+run "$opencode_image" test -s /usr/share/licenses/opencode/LICENSE || fail "$opencode_image lacks the licence of opencode"
 version=$(run "$opencode_image" opencode --version)
 case $version in *2.4.5*) ;; *) fail "opencode is $version, want 2.4.5" ;; esac
 echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5, mise, gellee v0.4.0 and its opencode plugin"

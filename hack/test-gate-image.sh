@@ -15,6 +15,7 @@ uid=$(run id -u)
 run test -x /usr/local/bin/releve-gate || { echo "releve-gate is missing" >&2; exit 1; }
 run sh -c 'test -x "$(git --exec-path)/git-http-backend"' || { echo "git http-backend is missing" >&2; exit 1; }
 run test -w /var/lib/releve-gate || { echo "/var/lib/releve-gate is not writable" >&2; exit 1; }
+run test -s /usr/share/licenses/releve/LICENSE || { echo "the licence is missing" >&2; exit 1; }
 out=$(docker run --rm "$image" 2>&1 || true)
 case $out in
   *GATE_ROOT*) ;;

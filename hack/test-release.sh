@@ -40,11 +40,11 @@ for ref in "$gate" "$proxy"; do
   ci/scripts/verify-image "$ref" > /dev/null || fail "$ref does not verify"
 done
 
-# The chart, with the two images built here standing in for the session
-# images, whose build CI covers elsewhere.
+# The chart, with the proxy's image standing in for opencode's session
+# image, whose build CI covers elsewhere.
 export RELEASE_OUT=$work/out
 mkdir -p "$RELEASE_OUT"
-chart=$(ci/scripts/release-chart "$reg" 0.0.0-test "$gate" "$proxy" "$proxy" "$proxy" | tail -1)
+chart=$(ci/scripts/release-chart "$reg" 0.0.0-test "$gate" "$proxy" "$proxy" | tail -1)
 [[ $chart =~ ^$reg/charts/releve@sha256:[0-9a-f]{64}$ ]] || fail "release-chart printed $chart"
 cosign verify --key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog=true "$chart" > /dev/null 2>&1 \
   || fail "the chart's signature does not verify"
@@ -53,7 +53,7 @@ helm pull "oci://$reg/charts/releve" --version 0.0.0-test --plain-http -d "$work
 vals=$(helm show values "$work/pulled/releve-0.0.0-test.tgz")
 [ "$(yq .images.gate <<< "$vals")" = "$gate" ] || fail "the released chart's images.gate is not the gate's digest"
 [ "$(yq .images.proxy <<< "$vals")" = "$proxy" ] || fail "images.proxy not set"
-[ "$(yq .images.session.claudeCode <<< "$vals")" = "$proxy" ] || fail "images.session.claudeCode not set"
+[ "$(yq '.images.session.claudeCode | tag + .' <<< "$vals")" = '!!str' ] || fail "images.session.claudeCode is not the empty string"
 [ "$(yq .images.session.opencode <<< "$vals")" = "$proxy" ] || fail "images.session.opencode not set"
 [ "$(yq .images.gate "$RELEASE_OUT/images.yaml")" = "$gate" ] || fail "images.yaml lacks the gate"
 git diff --quiet -- charts/releve || fail "release-chart changed the chart in the tree"

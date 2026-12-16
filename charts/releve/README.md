@@ -8,17 +8,19 @@ namespace, after Agent Sandbox with its extensions.
 ## Installing from the registry
 
 Each release pushes the chart to `ghcr.io/aimd54/charts`, signed, with
-its image values already set to the digests of the images released with
-it:
+the push gate, the proxy and the opencode session image already set to
+the digests released with it:
 
 ```sh
 helm install releve oci://ghcr.io/aimd54/charts/releve --version <v> \
   -n <namespace> -f values.yaml
 ```
 
-The images are linux/amd64 only. The README at the repository root
-gives the cosign commands that verify the chart and each image by
-digest.
+The images are linux/amd64 only. A `claude-code` profile needs
+`images.session.claudeCode`, an image each installation builds. The
+[installation guide](https://github.com/aimd54/releve/blob/main/docs/install.md)
+covers that build and the cosign commands that verify the chart and each
+image by digest.
 
 ## What it renders
 
@@ -48,7 +50,7 @@ Once:
 
 | Value | Meaning |
 | --- | --- |
-| `images.session.claudeCode`, `images.session.opencode` | Session image per agent, by digest |
+| `images.session.claudeCode`, `images.session.opencode` | Session image per agent, by digest; a released chart leaves Claude Code's empty |
 | `images.gate`, `images.proxy` | Push gate and proxy images, by digest |
 | `forge.url`, `forge.user` | The forge (https) and the sessions' account |
 | `forge.credentialSecret` | Secret and key holding the account's token, or the GitHub App's private key, created by hand |

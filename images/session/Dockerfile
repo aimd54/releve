@@ -47,6 +47,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bsdextrautils ca-certificates git jq tini tmux \
  && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /usr/share/licenses/mise /usr/share/licenses/opencode \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/session --shell /bin/bash session
 ADD --chmod=0755 --checksum=sha256:144e9d71401f86e975375a1b466e8ee419f2e0c3f7a5d5d217e436545e1cc624 \
   https://github.com/jdx/mise/releases/download/v2026.12.5/mise-v2026.12.5-linux-x64 /usr/local/bin/mise
@@ -56,6 +57,10 @@ COPY --from=gellee-web /src/skills/ /opt/gellee/skills/
 COPY --from=gellee-web /src/opencode/gellee-status.ts /opt/gellee/opencode/gellee-status.ts
 COPY --from=gellee /out/gellee /opt/gellee/bin/gellee
 COPY --from=build /out/session-init /usr/local/bin/session-init
+COPY LICENSE NOTICE /usr/share/licenses/releve/
+COPY --from=gellee-web /src/LICENSE /src/NOTICE /usr/share/licenses/gellee/
+ADD --chmod=0644 --checksum=sha256:4d22d6f9222adef0a45ef895bfdd6f71d6394b1784b1001a4bebb4298b8ddc69 \
+  https://raw.githubusercontent.com/jdx/mise/v2026.12.5/LICENSE /usr/share/licenses/mise/LICENSE
 ENV HOME=/home/session \
     LANG=C.UTF-8 \
     PATH=/opt/gellee/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -64,6 +69,8 @@ USER 1000:1000
 WORKDIR /home/session
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/session-init"]
 
+# Claude Code's licence grants no redistribution: this target is built by
+# each installation and never published.
 FROM base AS claude-code
 COPY --from=agents /out/claude /usr/local/bin/claude
 # session-init sets these for the agent; the image carries them for
@@ -74,6 +81,8 @@ ENV DISABLE_UPDATES=1 DISABLE_INSTALLATION_CHECKS=1 \
 
 FROM base AS opencode
 COPY --from=agents /out/opencode /usr/local/bin/opencode
+ADD --chmod=0644 --checksum=sha256:625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b \
+  https://raw.githubusercontent.com/anomalyco/opencode/v2.4.5/LICENSE /usr/share/licenses/opencode/LICENSE
 
 # The end to end test's session image: opencode's, with the stub agent
 # in opencode's place and netprobe; never published.

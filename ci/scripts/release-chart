@@ -2,16 +2,18 @@
 # Copyright The releve Authors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Packages the chart with every image by digest as its defaults, pushes
-# it to REGISTRY/charts, signs its digest, and prints the reference
-# last. Works on a copy: the tree's chart keeps empty image values.
+# Packages the chart with every released image by digest as its
+# defaults, pushes it to REGISTRY/charts, signs its digest, and prints
+# the reference last. images.session.claudeCode stays empty: that image
+# is not released. Works on a copy: the tree's chart keeps empty image
+# values.
 # COSIGN_KEY selects a key pair; without it, signing is keyless.
 # RELEASE_INSECURE_REGISTRY=1 pushes over plain http.
 set -euo pipefail
 
-[ $# = 6 ] || { echo "usage: release-chart REGISTRY VERSION GATE PROXY CLAUDE OPENCODE" >&2; exit 2; }
-reg=$1 version=${2#v} gate=$3 proxy=$4 claude=$5 opencode=$6
-for r in "$gate" "$proxy" "$claude" "$opencode"; do
+[ $# = 5 ] || { echo "usage: release-chart REGISTRY VERSION GATE PROXY OPENCODE" >&2; exit 2; }
+reg=$1 version=${2#v} gate=$3 proxy=$4 opencode=$5
+for r in "$gate" "$proxy" "$opencode"; do
   [[ $r =~ @sha256:[0-9a-f]{64}$ ]] || { echo "release-chart: $r is not a digest reference" >&2; exit 2; }
 done
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,11 +21,11 @@ work=$(mktemp -d)
 trap 'command rm -rf "$work"' EXIT
 
 images='.images.gate = strenv(G) | .images.proxy = strenv(P) |
-  .images.session.claudeCode = strenv(C) | .images.session.opencode = strenv(O)'
+  .images.session.opencode = strenv(O)'
 
 command cp -fR "$root/charts/releve" "$work/releve"
 v=$work/releve/values.yaml
-G=$gate P=$proxy C=$claude O=$opencode yq -i "$images" "$v"
+G=$gate P=$proxy O=$opencode yq -i "$images" "$v"
 V=$version yq -i '.version = strenv(V) | .appVersion = strenv(V)' "$work/releve/Chart.yaml"
 helm package "$work/releve" -d "$work" >&2
 
@@ -42,6 +44,6 @@ sign=()
 cosign sign --yes "${sign[@]}" "$ref" >&2
 
 if [ -n "${RELEASE_OUT:-}" ]; then
-  G=$gate P=$proxy C=$claude O=$opencode yq -n "$images" > "$RELEASE_OUT/images.yaml"
+  G=$gate P=$proxy O=$opencode yq -n "$images" > "$RELEASE_OUT/images.yaml"
 fi
 echo "$ref"
