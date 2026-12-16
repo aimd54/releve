@@ -78,6 +78,59 @@ The last command prints the digest that `images.session.claudeCode`
 takes. Claude Code's own terms apply to the image and to its use; see
 [its legal page](https://code.claude.com/docs/en/legal-and-compliance).
 
+## Limits outside the chart
+
+An agent acts on text it did not write, such as issues, dependencies and
+web pages, and a session is built on the assumption that such text can
+steer it. The push gate and the network policies limit what it reaches.
+The limits below belong to the forge and the cluster, and the chart can
+neither set nor check them. Set them before the first session.
+
+### On the forge
+
+- **Let the sessions' account push `agent/` branches only**, in every
+  repository sessions work on: no other branch, no tag, no change to the
+  branch rules, no administration rights. The push gate applies the same
+  limit per session; the forge's own rule still holds if the gate's
+  credential leaks. On Forgejo, create the `agent/**` rule before `**`:
+  the older rule wins.
+- **In the state repository and the memory store**, the account needs
+  the branch named by `state.branch` and the `releve/` branches
+  respectively, and nothing else.
+- **Keep secrets away from workflows that run on `agent/` branches**, or
+  have a person approve each job that uses them. A session can edit the
+  workflow files of its own branch, so a branch filter inside a workflow
+  file is no protection: the limit has to be a setting of the forge, such
+  as secrets held in an environment that only protected branches can use.
+
+### In the cluster
+
+- **Give session volumes a StorageClass whose reclaim policy is
+  `Delete`**, named by `storage.className`. `stop` deletes the claim and
+  its volume; with `Retain`, the disk stays.
+- **Encrypt the disks under that class and leave session volumes out of
+  backups.** In a Claude Code session the volume holds the Claude login.
+- **Bind `rbac.subjects` only to people you trust with the forge
+  account.** Whoever can start a session can also exec into its pod, the
+  push gate's container included.
+- **Check that the network plugin covers a new pod from its start.**
+  Some apply a policy a few seconds after the pod is ready, and its
+  egress is open until then.
+- Keep the API server's audit logs for exec and port-forward, and log DNS
+  queries from the sessions' namespace.
+
+### What remains open
+
+- A session can send what it reads to any host its profile allows,
+  Anthropic's API included. The proxy logs the requests, not their
+  content.
+- Cluster DNS answers sessions for every namespace's services and
+  forwards other names, so queries can carry data out.
+- `stop` logs Claude out, but whether that revokes the login on
+  Anthropic's side is unverified. If a login may have been copied, or a
+  session is logged out unexpectedly, revoke the login from the Claude
+  account.
+
 ## The chart
 
 Create the Secret that holds the forge account's token, read here from a

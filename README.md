@@ -58,6 +58,16 @@ releve is a chart for the cluster and a command-line tool for your
 machine. See [docs/install.md](docs/install.md), which also covers
 building the Claude Code image and verifying a release.
 
+Read [its limits outside the chart](docs/install.md#limits-outside-the-chart)
+before the first session: they are settings of your forge and cluster.
+
+## Status
+
+Tests on kind cover a session's lifecycle and its security checks, with a
+stub in place of the agent. The workflow releve is designed for, planning
+a change with one model and implementing it with another on the same
+branch, has not been run on a real task yet.
+
 ## Documentation
 
 [Architecture](docs/architecture.md) |
