@@ -1,0 +1,91 @@
+<!-- README hero. CSS animation only, so GitHub plays it inline; prefers-reduced-motion shows the final frame. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="350" viewBox="0 0 900 350" role="img" aria-labelledby="t d">
+<title id="t">releve runs a coding-agent session in Kubernetes on one branch</title>
+<desc id="d">On a laptop, releve start --profile opus claims a session for studio/loom on the branch agent/heddle. In the session's pod, the agent pushes through the push gate, which holds the forge credential. The push to agent/heddle reaches the forge. The push to main is refused: only refs/heads/agent/heddle is accepted.</desc>
+<style>
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}
+.sans{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}
+@keyframes type{0%,3%{transform:translateX(0)}13%,100%{transform:translateX(236px)}}
+.type{transform:translateX(236px);animation:type 12s steps(27,end) infinite}
+@keyframes a1{0%,1%{opacity:0}2.5%,95%{opacity:1}100%{opacity:0}}
+.a1{animation:a1 12s linear infinite}
+@keyframes a2{0%,15%{opacity:0}16.5%,95%{opacity:1}100%{opacity:0}}
+.a2{animation:a2 12s linear infinite}
+@keyframes a3{0%,17%{opacity:0}18.5%,95%{opacity:1}100%{opacity:0}}
+.a3{animation:a3 12s linear infinite}
+@keyframes a4{0%,19%{opacity:0}20.5%,95%{opacity:1}100%{opacity:0}}
+.a4{animation:a4 12s linear infinite}
+@keyframes a5{0%,22%{opacity:0}23.5%,95%{opacity:1}100%{opacity:0}}
+.a5{animation:a5 12s linear infinite}
+@keyframes a6{0%,22%{opacity:0}23.5%,95%{opacity:1}100%{opacity:0}}
+.a6{animation:a6 12s linear infinite}
+@keyframes a7{0%,30%{opacity:0}31.5%,95%{opacity:1}100%{opacity:0}}
+.a7{animation:a7 12s linear infinite}
+@keyframes a8{0%,47%{opacity:0}48.5%,95%{opacity:1}100%{opacity:0}}
+.a8{animation:a8 12s linear infinite}
+@keyframes a9{0%,55%{opacity:0}56.5%,95%{opacity:1}100%{opacity:0}}
+.a9{animation:a9 12s linear infinite}
+@keyframes a10{0%,70%{opacity:0}71.5%,95%{opacity:1}100%{opacity:0}}
+.a10{animation:a10 12s linear infinite}
+@keyframes a11{0%,70%{opacity:0}71.5%,95%{opacity:1}100%{opacity:0}}
+.a11{animation:a11 12s linear infinite}
+@keyframes a12{0%,22%{opacity:0}23.5%,95%{opacity:1}100%{opacity:0}}
+.a12{animation:a12 12s linear infinite}
+@keyframes a13{0%,22%{opacity:0}23.5%,95%{opacity:1}100%{opacity:0}}
+.a13{animation:a13 12s linear infinite}
+@keyframes a14{0%,45%{opacity:0}46.5%,95%{opacity:1}100%{opacity:0}}
+.a14{animation:a14 12s linear infinite}
+@keyframes a15{0%,45%{opacity:0}46.5%,95%{opacity:1}100%{opacity:0}}
+.a15{animation:a15 12s linear infinite}
+@keyframes ok{0%,33%{opacity:0;transform:translate(350px,160px)}34%{opacity:1;transform:translate(350px,160px)}38%,40%{opacity:1;transform:translate(350px,238px)}46%{opacity:1;transform:translate(700px,235px)}48%,100%{opacity:0;transform:translate(700px,235px)}}
+.ok{opacity:0;transform:translate(700px,235px);animation:ok 12s ease-in-out infinite}
+@keyframes no{0%,59%{opacity:0;transform:translate(350px,180px)}60%{opacity:1;transform:translate(350px,180px)}65%{opacity:1;transform:translate(540px,238px)}95%{opacity:1;transform:translate(540px,238px)}100%{opacity:0;transform:translate(540px,238px)}}
+.no{transform:translate(540px,238px);animation:no 12s ease-in-out infinite}
+@keyframes a16{0%,67%{opacity:0}68.5%,95%{opacity:1}100%{opacity:0}}
+.a16{animation:a16 12s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="10" y="10" width="270" height="290" rx="10" fill="#0d1117" stroke="#30363d"/>
+<path d="M10 40H280" stroke="#30363d"/>
+<circle cx="28" cy="25" r="5" fill="#ff5f57"/>
+<circle cx="44" cy="25" r="5" fill="#febc2e"/>
+<circle cx="60" cy="25" r="5" fill="#28c840"/>
+<text x="165.0" y="29" class="mono" fill="#9198a1" font-size="12" text-anchor="middle">laptop: ~/studio/loom</text>
+<text x="26" y="66" class="mono a1" fill="#58a6ff" font-size="12">$ releve start --profile opus</text>
+<clipPath id="line"><rect x="40" y="54" width="236" height="16"/></clipPath><g clip-path="url(#line)"><rect class="type" x="40" y="54" width="236" height="16" fill="#0d1117"/></g>
+<text x="26" y="94" class="mono a2" fill="#3fb950" font-size="12">session loom-heddle-5d0c7e1a:</text>
+<text x="26" y="112" class="mono a3" fill="#e6edf3" font-size="12">studio/loom on agent/heddle,</text>
+<text x="26" y="130" class="mono a4" fill="#e6edf3" font-size="12">profile opus</text>
+<text x="26" y="162" class="mono a5" fill="#8b949e" font-size="11.5">releve stop loom-heddle-5d0c7e1a</text>
+<text x="26" y="180" class="mono a6" fill="#8b949e" font-size="11.5">ends it once the branch is pushed</text>
+<rect x="322" y="10" width="318" height="290" rx="10" fill="#8b949e" fill-opacity="0.12" stroke="#8b949e" stroke-dasharray="5 4"/>
+<text x="481" y="33" class="sans" fill="#8b949e" font-size="14" text-anchor="middle" font-weight="600">session pod</text>
+<rect x="336" y="46" width="290" height="134" rx="8" fill="#0d1117" stroke="#30363d"/>
+<text x="350" y="68" class="sans" fill="#9198a1" font-size="12">agent</text>
+<text x="350" y="94" class="mono a7" fill="#58a6ff" font-size="12">$ git push origin agent/heddle</text>
+<text x="350" y="112" class="mono a8" fill="#3fb950" font-size="12">agent/heddle -&gt; agent/heddle</text>
+<text x="350" y="136" class="mono a9" fill="#58a6ff" font-size="12">$ git push origin main</text>
+<text x="350" y="154" class="mono a10" fill="#f85149" font-size="12">only refs/heads/agent/heddle</text>
+<text x="350" y="170" class="mono a11" fill="#f85149" font-size="12">is accepted</text>
+<rect x="336" y="206" width="290" height="80" rx="8" fill="#2c6e49" fill-opacity="0.18" stroke="#3fb950"/>
+<text x="350" y="229" class="sans" fill="#3fb950" font-size="14" font-weight="600">push gate</text>
+<text x="350" y="276" class="sans" fill="#8b949e" font-size="12">holds the forge credential</text>
+<path class="a12" d="M283 90H318M312 85L318 90L312 95" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="300" y="81" class="sans a13" fill="#8b949e" font-size="11" text-anchor="middle">claim</text>
+<path d="M481 183V203M476 197L481 203L486 197" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<path d="M643 246H686M680 241L686 246L680 251" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<rect x="690" y="10" width="200" height="290" rx="10" fill="#8b949e" fill-opacity="0.12" stroke="#8b949e"/>
+<text x="790" y="33" class="sans" fill="#8b949e" font-size="14" text-anchor="middle" font-weight="600">forge</text>
+<text x="790" y="51" class="mono" fill="#8b949e" font-size="12" text-anchor="middle">studio/loom</text>
+<path d="M730 80V232" stroke="#8b949e" stroke-width="2"/>
+<circle cx="730" cy="90" r="5" fill="#8b949e"/>
+<circle cx="730" cy="125" r="5" fill="#8b949e"/>
+<circle cx="730" cy="160" r="5" fill="#8b949e"/>
+<text x="744" y="94" class="mono" fill="#8b949e" font-size="12">main</text>
+<g class="a14"><path d="M730 160C730 185 762 180 762 205V246" stroke="#3fb950" stroke-width="2" fill="none"/><circle cx="762" cy="215" r="5" fill="#3fb950"/><circle cx="762" cy="246" r="5" fill="#3fb950"/></g>
+<text x="774" y="250" class="mono a15" fill="#3fb950" font-size="12">agent/heddle</text>
+<g class="ok"><rect x="0" y="0" width="92" height="22" rx="4" fill="#1f6feb"/><text x="46.0" y="15" class="mono" fill="#ffffff" font-size="11" text-anchor="middle">agent/heddle</text></g>
+<g class="no"><rect x="0" y="0" width="44" height="22" rx="4" fill="#da3633"/><text x="22.0" y="15" class="mono" fill="#ffffff" font-size="11" text-anchor="middle">main</text></g>
+<path class="a16" d="M598 240L612 258M612 240L598 258" stroke="#f85149" stroke-width="3"/>
+<text x="450" y="336" class="sans" fill="#8b949e" font-size="14" text-anchor="middle">One session, one branch. A push to any other branch of the project stops at the gate.</text>
+</svg>

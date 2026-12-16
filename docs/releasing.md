@@ -2,8 +2,9 @@
 
 How a release is cut, and how to finish or abandon one whose workflow
 failed part way. How the release workflow works is described in
-[architecture.md](architecture.md#releases); the decision is in
-[ADR 0007](adr/0007-signed-releases.md).
+[architecture.md](architecture.md#releases); the decisions are in
+[ADR 0007](adr/0007-signed-releases.md) and, for the image that is not
+published, [ADR 0008](adr/0008-claude-code-image-not-published.md).
 
 ## Cutting a release
 
@@ -24,18 +25,24 @@ failed part way. How the release workflow works is described in
    has since become, and push the tag:
 
    ```sh
-   git tag -a v0.1.0 -m "releve v0.1.0" <sha>
+   TZ=UTC git tag -a v0.1.0 -m "releve v0.1.0" <sha>
    git push origin v0.1.0
    ```
 
    The tag is annotated and its message is the project and the version,
-   nothing else.
+   nothing else. `TZ=UTC` sets the tagger date's offset, which the
+   publication gate requires to be `+0000`. Read the date before pushing
+   the tag:
+
+   ```sh
+   git for-each-ref --format='%(taggerdate:iso)' refs/tags/v0.1.0
+   ```
+
 3. Watch the run of `release.yml` for the tag until the release is
    published.
 4. After the first release only: the GHCR packages `releve-gate`,
-   `releve-proxy`, `releve-session-claude-code`,
-   `releve-session-opencode` and `charts/releve` are created private. Make
-   each one public in its package settings.
+   `releve-proxy`, `releve-session-opencode` and `charts/releve` are
+   created private. Make each one public in its package settings.
 
 A pushed tag is final. Deleting, moving or force-updating anything under
 `refs/tags/v*` is refused by the repository's `protect-release-tags`
@@ -89,7 +96,7 @@ version; see the next section.
    documented by GitHub.
 3. Check the result as for any release: the release is published, lists
    `images.yaml` and `chart`, and the signatures verify with the commands
-   in the [README](../README.md).
+   in [install.md](install.md).
 
 A run can be re-run up to 30 days after it started. Past that, abandon
 the version.

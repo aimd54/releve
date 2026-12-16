@@ -1,14 +1,22 @@
-# Security
+# Security policy
 
-Report a vulnerability privately through GitHub's private vulnerability
-reporting on this repository ("Security" > "Report a vulnerability").
-Please do not open a public issue.
+## Reporting a vulnerability
 
-There is no release yet, so only the default branch is supported.
+Report vulnerabilities privately through GitHub: open the Security tab
+of this repository and choose "Report a vulnerability". Do not open a
+public issue for a security problem.
+
+## Supported versions
+
+Before 1.0, only the latest minor release receives security fixes.
+
+## Disclosure
+
+A confirmed vulnerability is fixed in a patch release. The release notes
+name the advisory.
 
 ## Verifying a release
 
-Images, the chart and the binaries' `checksums.txt` are signed
-keylessly by the release workflow, and each image has an SPDX SBOM
-attested to its digest. The README's Install section gives the cosign
-commands that check a digest against the workflow's identity.
+The images, the chart and the binaries' checksums are signed by the
+release workflow. [docs/install.md](docs/install.md) gives the commands
+that check them.
