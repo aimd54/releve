@@ -68,6 +68,9 @@ func TestConfigFromEnvRefusals(t *testing.T) {
 		{"listen on a name", map[string]string{"GATE_LISTEN": "localhost:8099"}, "GATE_LISTEN must be a loopback address"},
 		{"token without user", map[string]string{"GATE_FORGE_USER": ""}, "GATE_FORGE_USER is required with GATE_TOKEN_FILE"},
 		{"state repository not owner/name", map[string]string{"GATE_STATE_REPO": "state"}, "GATE_STATE_REPO must be owner/name"},
+		{"stall timeout without a unit", map[string]string{"GATE_STALL_TIMEOUT": "60"}, "GATE_STALL_TIMEOUT must be a duration"},
+		{"stall timeout of zero", map[string]string{"GATE_STALL_TIMEOUT": "0s"}, "GATE_STALL_TIMEOUT must be a duration"},
+		{"stall timeout below git's unit", map[string]string{"GATE_STALL_TIMEOUT": "1500ms"}, "GATE_STALL_TIMEOUT must be a duration"},
 		{"memory repository not owner/name", map[string]string{"GATE_MEMORY_REPO": "a/b/c"}, "GATE_MEMORY_REPO must be owner/name"},
 	}
 	for _, tc := range cases {
@@ -81,7 +84,7 @@ func TestConfigFromEnvRefusals(t *testing.T) {
 }
 
 func TestConfigEnvironRoundTrips(t *testing.T) {
-	c, err := gate.ConfigFromEnv(getenv(map[string]string{"GATE_STATE_BRANCH": "trunk"}))
+	c, err := gate.ConfigFromEnv(getenv(map[string]string{"GATE_STATE_BRANCH": "trunk", "GATE_STALL_TIMEOUT": "30s"}))
 	if err != nil {
 		t.Fatal(err)
 	}

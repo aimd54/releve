@@ -5,13 +5,16 @@ package gate_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/aimd54/releve/internal/gate"
 	"github.com/aimd54/releve/internal/gittest"
@@ -68,6 +71,145 @@ func TestTheCredentialStaysOutOfGitsProcesses(t *testing.T) {
 		if seen[req] == 0 {
 			t.Errorf("no git process was seen during a %s request: %v", req, seen)
 		}
+	}
+}
+
+// stallFixture is newFixture with a limit on the forge's silence. The
+// first request whose path ends in the suffix given to stall is held
+// until the test ends; stalled is closed when it arrives.
+func stallFixture(t *testing.T, limit string) (f *fixture, stall func(suffix string) (stalled chan struct{})) {
+	t.Helper()
+	f = newFixtureOn(t, gittest.NewForge(t, botUser, botToken), func(c *gate.Config) { c.StallTimeout = limit })
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	return f, func(suffix string) chan struct{} {
+		stalled := make(chan struct{})
+		var taken atomic.Bool
+		f.forge.OnRequest(func(r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, suffix) && taken.CompareAndSwap(false, true) {
+				close(stalled)
+				<-release
+			}
+		})
+		return stalled
+	}
+}
+
+// pushWithin pushes dir's HEAD to the session's branch and fails the test
+// when the push has not ended within limit.
+func pushWithin(t *testing.T, dir string, limit time.Duration) (string, int) {
+	t.Helper()
+	type result struct {
+		out  string
+		code int
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, code := gittest.Run(t, dir, "push", "origin", "HEAD:refs/heads/agent/t")
+		done <- result{out, code}
+	}()
+	select {
+	case r := <-done:
+		return r.out, r.code
+	case <-time.After(limit):
+		t.Fatalf("the push still runs after %s", limit)
+		return "", 0
+	}
+}
+
+// noGitLeft fails the test when a git process still talks to the forge
+// two seconds from now.
+func (f *fixture) noGitLeft() {
+	f.t.Helper()
+	var left []process
+	for range 20 {
+		if left = processesNaming(f.t, f.forge.URL()); len(left) == 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	f.t.Errorf("%d git processes still run, the first %q", len(left), left[0].args)
+}
+
+func TestAPushTheForgeNeverAnswersEnds(t *testing.T) {
+	f, stall := stallFixture(t, "1s")
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	before := f.mirrorRef("alice/proj", "refs/heads/agent/t")
+	stall("/git-receive-pack")
+	out, code := pushWithin(t, dir, 20*time.Second)
+	if code == 0 || !strings.Contains(out, "Operation too slow") || !strings.Contains(out, "fetch before pushing again") {
+		t.Fatalf("push: exit %d\n%s", code, out)
+	}
+	f.noGitLeft()
+	if got := f.mirrorRef("alice/proj", "refs/heads/agent/t"); got != before {
+		t.Errorf("mirror agent/t = %q, want it unmoved at %q", got, before)
+	}
+	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
+}
+
+func TestAFetchTheForgeNeverAnswersEnds(t *testing.T) {
+	f, stall := stallFixture(t, "1s")
+	logged := captureLog(t)
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	stall("/info/refs")
+	if out, code := pushWithin(t, dir, 20*time.Second); code == 0 {
+		t.Fatalf("a push whose fetch got no answer exited 0\n%s", out)
+	}
+	if !strings.Contains(logged.String(), "Operation too slow") {
+		t.Errorf("log lacks git's reason: %q", logged.String())
+	}
+	f.noGitLeft()
+	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
+}
+
+// A client that leaves during a fetch frees the mirror for the next one,
+// long before the limit on the forge's silence.
+func TestAClientThatLeavesFreesTheMirror(t *testing.T) {
+	f, stall := stallFixture(t, "10m")
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	stalled := stall("/info/refs")
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/alice/proj.git/info/refs?service=git-receive-pack", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	<-stalled
+	leave()
+	<-gone
+	if out, code := pushWithin(t, dir, 20*time.Second); code != 0 {
+		t.Fatalf("push after a client left: exit %d\n%s", code, out)
+	}
+	if got := f.forge.Ref("alice/proj", "refs/heads/agent/t"); got != head {
+		t.Errorf("forge agent/t = %q, want %q", got, head)
+	}
+	f.noGitLeft()
+}
+
+// The limit is on silence: a forge that takes longer but keeps answering
+// gets the push through.
+func TestASlowForgeThatKeepsAnsweringTakesThePush(t *testing.T) {
+	f, _ := stallFixture(t, "2s")
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	hook := "#!/bin/sh\ni=0\nwhile [ $i -lt 10 ]; do echo checking >&2; sleep 0.5; i=$((i+1)); done\n"
+	if err := os.WriteFile(filepath.Join(f.forge.Bare("alice/proj"), "hooks", "pre-receive"), []byte(hook), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
+	if took := time.Since(start); took < 4*time.Second {
+		t.Errorf("the push took %s, too short to have outlasted the limit", took)
 	}
 }
 

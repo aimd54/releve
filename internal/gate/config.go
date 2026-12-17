@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aimd54/releve/internal/session"
 )
@@ -30,6 +31,7 @@ type Config struct {
 	StateRepo       string // owner/name of gellee's state repository
 	StateBranch     string // the state repository's branch
 	MemoryRepo      string // owner/name of the memory store
+	StallTimeout    string // how long the forge may stay silent, as a Go duration
 
 	AppID          string // GitHub App id; app mode when AppKeyFile is set
 	InstallationID string // the app's installation on the repositories' owner
@@ -51,6 +53,7 @@ var envNames = []struct {
 	{"GATE_STATE_REPO", func(c *Config) *string { return &c.StateRepo }},
 	{"GATE_STATE_BRANCH", func(c *Config) *string { return &c.StateBranch }},
 	{"GATE_MEMORY_REPO", func(c *Config) *string { return &c.MemoryRepo }},
+	{"GATE_STALL_TIMEOUT", func(c *Config) *string { return &c.StallTimeout }},
 	{"GATE_GITHUB_APP_ID", func(c *Config) *string { return &c.AppID }},
 	{"GATE_GITHUB_INSTALLATION_ID", func(c *Config) *string { return &c.InstallationID }},
 	{"GATE_GITHUB_APP_KEY_FILE", func(c *Config) *string { return &c.AppKeyFile }},
@@ -107,10 +110,29 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if !session.ValidRepository(c.MemoryRepo) {
 		return Config{}, fmt.Errorf("gate: GATE_MEMORY_REPO must be owner/name, got %q", c.MemoryRepo)
 	}
+	if _, err := c.stallSeconds(); err != nil {
+		return Config{}, err
+	}
 	if err := c.checkApp(); err != nil {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+// defaultStallTimeout is well above the five seconds between the
+// keepalives git sends while a server works on a push or a fetch.
+const defaultStallTimeout = time.Minute
+
+// stallSeconds is StallTimeout in the unit git takes.
+func (c Config) stallSeconds() (int, error) {
+	if c.StallTimeout == "" {
+		return int(defaultStallTimeout / time.Second), nil
+	}
+	d, err := time.ParseDuration(c.StallTimeout)
+	if err != nil || d < time.Second || d%time.Second != 0 {
+		return 0, fmt.Errorf("gate: GATE_STALL_TIMEOUT must be a duration in whole seconds, at least 1s, got %q", c.StallTimeout)
+	}
+	return int(d / time.Second), nil
 }
 
 // AppMode reports whether the gate mints GitHub App tokens.

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -112,7 +111,7 @@ func RunPreReceive(ctx context.Context, c Config, s session.Session, gitDir stri
 // and never forced, writing git's output, the forge's reasons included,
 // to stderr.
 func Forward(ctx context.Context, c Config, gitDir, repo string, cmds []Command, stderr io.Writer) error {
-	auth, err := AuthEnv(c)
+	auth, err := ForgeEnv(c)
 	if err != nil {
 		return err
 	}
@@ -120,12 +119,10 @@ func Forward(ctx context.Context, c Config, gitDir, repo string, cmds []Command,
 	for _, cmd := range cmds {
 		args = append(args, cmd.New+":"+cmd.Ref)
 	}
-	push := exec.CommandContext(ctx, "git", args...) //nolint:gosec // arguments are built by the gate
-	push.Dir = gitDir
-	push.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), auth...)
+	push := gitCommand(ctx, gitDir, auth, args...)
 	push.Stdout, push.Stderr = stderr, stderr
 	if err := push.Run(); err != nil {
-		return errors.New("the forge refused the push")
+		return errors.New("the forge refused the push or did not confirm it: fetch before pushing again")
 	}
 	return nil
 }

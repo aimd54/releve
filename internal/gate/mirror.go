@@ -44,7 +44,7 @@ func (m *Mirrors) lock(repo string) func() {
 func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	unlock := m.lock(repo)
 	defer unlock()
-	auth, err := AuthEnv(m.cfg)
+	auth, err := ForgeEnv(m.cfg)
 	if err != nil {
 		return err
 	}

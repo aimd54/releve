@@ -62,6 +62,11 @@ quarantine; the `pre-receive` hook checks each command and its commits,
 then forwards the push to the forge with `git push --atomic`. The
 mirror's refs move only when the forge accepted.
 
+A fetch or a push ends when the forge has sent and taken nothing for
+`GATE_STALL_TIMEOUT`, one minute by default; one that is slow but moving
+goes on. The forge may have taken a push it did not confirm, so the
+refusal tells the client to fetch before pushing again.
+
 git gets the forge credential from a helper, the gate's own binary
 started as `releve-credential`, which reads the credential's file when
 git asks. The helper is configured for the forge's URL only, and the
