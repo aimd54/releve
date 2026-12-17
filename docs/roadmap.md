@@ -2,6 +2,8 @@
 
 ## First version
 
+Released as v0.1.0 on 2026-12-16.
+
 | Part | State |
 | --- | --- |
 | Push gate | built and tested |
@@ -9,7 +11,7 @@
 | Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
 | Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
-| Signed releases | built, and checked on a local registry in CI |
+| Signed releases | v0.1.0 published: images, chart and binaries; also checked on a local registry in CI |
 
 ## After the first version
 
@@ -41,12 +43,13 @@
   third-party models join; with dispatch's service, per-session tokens
   minted outside the pod, so the push gate holds no long-lived key.
 - Push gate hardening: one environment for the hook and the server;
-  the forge credential kept out of git children's environment; a
-  timeout on the forward; a mirror that fails to update after the forge
-  accepted a push; fsck settings applied to mirrors created before they
-  existed; refusing `.git` spellings that only some platforms fold
-  (`git~1`, `.git.`) in the gate's own path rule as well as through
-  fsck. Not measured yet: a mirror's first fetch and disk use on a large
-  repository, and two concurrent pushes to one mirror.
+  a mirror that fails to update after the forge accepted a push; fsck
+  settings applied to mirrors created before they existed; refusing
+  `.git` spellings that only some platforms fold (`git~1`, `.git.`) in
+  the gate's own path rule as well as through fsck; reaping the
+  processes git leaves to the gate, which runs as PID 1 of its
+  container. Not measured yet:
+  a mirror's first fetch and disk use on a large repository, and two
+  concurrent pushes to one mirror.
 - Upstream: an opencode harness for kagent once opencode on Qwen is
   known to work; contributions to Agent Sandbox as needs appear.
