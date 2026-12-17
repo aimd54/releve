@@ -62,6 +62,12 @@ quarantine; the `pre-receive` hook checks each command and its commits,
 then forwards the push to the forge with `git push --atomic`. The
 mirror's refs move only when the forge accepted.
 
+git gets the forge credential from a helper, the gate's own binary
+started as `releve-credential`, which reads the credential's file when
+git asks. The helper is configured for the forge's URL only, and the
+environment and arguments of git's processes hold the file's path, never
+the credential.
+
 | Repository | Ref accepted | Commits |
 | --- | --- | --- |
 | the session's | `refs/heads/<session branch>`, under `agent/` | fast-forward |

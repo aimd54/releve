@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command releve-gate is the push gate. Started as pre-receive, through
-// the link in its hooks directory, it is the hook; otherwise it serves
-// git on the loopback address GATE_LISTEN names.
+// the link in its hooks directory, it is the hook; started as
+// releve-credential, git's credential helper; otherwise it serves git on the loopback address GATE_LISTEN names.
 package main
 
 import (
@@ -17,8 +17,11 @@ import (
 )
 
 func main() {
-	if filepath.Base(os.Args[0]) == gate.HookName {
+	switch filepath.Base(os.Args[0]) {
+	case gate.HookName:
 		os.Exit(gate.HookMain(os.Stdin, os.Stderr))
+	case gate.CredentialName:
+		os.Exit(gate.CredentialMain(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	cfg, err := gate.ConfigFromEnv(os.Getenv)

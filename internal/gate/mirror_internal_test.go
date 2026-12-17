@@ -44,6 +44,13 @@ func TestMirrorIsPublishedComplete(t *testing.T) {
 	}
 	cfg := Config{Root: filepath.Join(dir, "mirrors"), HooksDir: filepath.Join(dir, "hooks"),
 		ForgeURL: forge.URL(), ForgeUser: "bot", TokenFile: token}
+	if err := os.MkdirAll(cfg.HooksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := "#!/bin/sh\nprintf '%s=%s\\n' username bot password tok\n"
+	if err := os.WriteFile(filepath.Join(cfg.HooksDir, CredentialName), []byte(helper), 0o755); err != nil { //nolint:gosec // a test script must be executable
+		t.Fatal(err)
+	}
 	logFile := filepath.Join(dir, "log")
 	wrapper := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(wrapper, 0o755); err != nil {

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -70,10 +71,15 @@ func Git(t testing.TB, dir string, args ...string) string {
 // Forge serves bare repositories under its root over smart HTTP, to one
 // user and token.
 type Forge struct {
-	t    testing.TB
-	root string
-	srv  *httptest.Server
+	t         testing.TB
+	root      string
+	srv       *httptest.Server
+	onRequest atomic.Pointer[func(*http.Request)]
 }
+
+// OnRequest makes the forge call fn with every later request that carries
+// the credential, before serving it.
+func (f *Forge) OnRequest(fn func(*http.Request)) { f.onRequest.Store(&fn) }
 
 // NewForge starts a forge that answers 401 to any request without user
 // and token as Basic credentials.
@@ -120,6 +126,9 @@ func newForge(t testing.TB, user, token string, start func(*httptest.Server)) *F
 			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
+		}
+		if fn := f.onRequest.Load(); fn != nil {
+			(*fn)(r)
 		}
 		backend.ServeHTTP(w, r)
 	}))

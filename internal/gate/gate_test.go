@@ -122,8 +122,8 @@ func newFixture(t *testing.T) *fixture {
 	return newFixtureOn(t, gittest.NewForge(t, botUser, botToken))
 }
 
-// newFixtureOn is newFixture with the given forge.
-func newFixtureOn(t *testing.T, forge *gittest.Forge) *fixture {
+// newFixtureOn is newFixture with the given forge and configuration edits.
+func newFixtureOn(t *testing.T, forge *gittest.Forge, edit ...func(*gate.Config)) *fixture {
 	t.Helper()
 	forge.CreateRepo("alice/proj", map[string]string{"README.md": "proj\n", "src/a.txt": "a\n"}, "agent/t")
 	forge.CreateRepo("alice/other", map[string]string{"README.md": "other\n"}, "agent/t")
@@ -148,6 +148,9 @@ func newFixtureOn(t *testing.T, forge *gittest.Forge) *fixture {
 		StateRepo:       "alice/state",
 		StateBranch:     "main",
 		MemoryRepo:      "alice/memories",
+	}
+	for _, e := range edit {
+		e(&cfg)
 	}
 	writeAnnotations(t, cfg.AnnotationsFile, sessionAnnotations())
 	if err := gate.PrepareHooks(cfg.HooksDir, gateBin); err != nil {

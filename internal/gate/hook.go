@@ -20,18 +20,24 @@ import (
 // HookName is the name the binary runs as when git starts it as a hook.
 const HookName = "pre-receive"
 
-// PrepareHooks makes dir hold one hook, pre-receive, a link to the gate
-// binary at self.
+// CredentialName is the name the binary runs as when git starts it as a
+// credential helper.
+const CredentialName = "releve-credential" //nolint:gosec // a program name, not a credential
+
+// PrepareHooks makes dir hold one hook, pre-receive, and the credential
+// helper, both links to the gate binary at self.
 func PrepareHooks(dir, self string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
-	link := filepath.Join(dir, HookName)
-	if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("gate: %w", err)
-	}
-	if err := os.Symlink(self, link); err != nil {
-		return fmt.Errorf("gate: %w", err)
+	for _, name := range []string{HookName, CredentialName} {
+		link := filepath.Join(dir, name)
+		if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("gate: %w", err)
+		}
+		if err := os.Symlink(self, link); err != nil {
+			return fmt.Errorf("gate: %w", err)
+		}
 	}
 	return nil
 }
