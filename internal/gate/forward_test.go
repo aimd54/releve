@@ -202,13 +202,13 @@ func TestASlowForgeThatKeepsAnsweringTakesThePush(t *testing.T) {
 	f, _ := stallFixture(t, "2s")
 	dir := f.sessionClone()
 	head := f.commitFile(dir, "src/b.txt", "b\n")
-	hook := "#!/bin/sh\ni=0\nwhile [ $i -lt 10 ]; do echo checking >&2; sleep 0.5; i=$((i+1)); done\n"
+	hook := "#!/bin/sh\ni=0\nwhile [ $i -lt 20 ]; do echo checking >&2; sleep 0.5; i=$((i+1)); done\n"
 	if err := os.WriteFile(filepath.Join(f.forge.Bare("alice/proj"), "hooks", "pre-receive"), []byte(hook), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
 	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
-	if took := time.Since(start); took < 4*time.Second {
+	if took := time.Since(start); took < 8*time.Second {
 		t.Errorf("the push took %s, too short to have outlasted the limit", took)
 	}
 }

@@ -130,11 +130,23 @@ func newForge(t testing.TB, user, token string, start func(*httptest.Server)) *F
 		if fn := f.onRequest.Load(); fn != nil {
 			(*fn)(r)
 		}
-		backend.ServeHTTP(w, r)
+		backend.ServeHTTP(flushWriter{w}, r)
 	}))
 	start(f.srv)
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// flushWriter sends every write at once, so that a client sees the
+// server's progress as it happens.
+type flushWriter struct{ http.ResponseWriter }
+
+func (w flushWriter) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	if err == nil {
+		err = http.NewResponseController(w.ResponseWriter).Flush()
+	}
+	return n, err
 }
 
 // URL is the forge's base URL.

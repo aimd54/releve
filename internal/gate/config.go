@@ -119,8 +119,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
-// defaultStallTimeout is well above the five seconds between the
-// keepalives git sends while a server works on a push or a fetch.
+// defaultStallTimeout leaves time for a server's work on a push. git's
+// server sends a keepalive every five seconds meanwhile, but a forge that
+// buffers its responses looks silent until it is done.
 const defaultStallTimeout = time.Minute
 
 // stallSeconds is StallTimeout in the unit git takes.
