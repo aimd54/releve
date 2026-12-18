@@ -633,6 +633,32 @@ func TestMirrorsRejectMalformedObjects(t *testing.T) {
 	}
 }
 
+// A gate started on mirrors an older gate created, without the receive
+// settings, writes them before it serves a request.
+func TestARestartedGateConfiguresExistingMirrors(t *testing.T) {
+	f := newFixture(t)
+	dir := f.sessionClone()
+	mirror := f.cfg.MirrorDir("alice/proj")
+	for _, k := range []string{"receive.fsckObjects", "receive.fsck.hasDot", "receive.fsck.hasDotdot", "receive.fsck.hasDotgit"} {
+		gittest.Git(t, mirror, "config", "--unset", k)
+	}
+	h, err := gate.NewHandler(f.cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	gittest.Git(t, dir, "remote", "set-url", "origin", srv.URL+"/alice/proj.git")
+	if got := gittest.Git(t, mirror, "config", "--get", "receive.fsck.hasDotgit"); got != "error" {
+		t.Fatalf("mirror receive.fsck.hasDotgit = %q, want error", got)
+	}
+	blob := gitStdin(t, dir, "x\n", "hash-object", "-w", "--stdin")
+	src := withEntry(t, dir, "HEAD:src", ".git", "100644 blob "+blob+"\t.git")
+	root := withEntry(t, dir, "HEAD", "src", "040000 tree "+src+"\tsrc")
+	commit := gittest.Git(t, dir, "commit-tree", root, "-p", "HEAD", "-m", "unsafe entry")
+	f.refused(dir, "alice/proj", "refs/heads/agent/t", "rejected", "origin", commit+":refs/heads/agent/t")
+}
+
 // The hook decides from the annotations at the time of the push: with no
 // session it refuses, and nothing reaches the forge.
 func TestHookRefusesWithoutASession(t *testing.T) {

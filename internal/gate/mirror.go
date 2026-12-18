@@ -84,19 +84,11 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 		return fmt.Errorf("gate: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	for _, args := range [][]string{
-		{"init", "--quiet", "--bare", tmp},
-		{"-C", tmp, "config", "core.hooksPath", m.cfg.HooksDir},
-		{"-C", tmp, "config", "http.receivepack", "true"},
-		{"-C", tmp, "config", "uploadpack.allowFilter", "true"},
-		{"-C", tmp, "config", "receive.fsckObjects", "true"},
-		{"-C", tmp, "config", "receive.fsck.hasDot", "error"},
-		{"-C", tmp, "config", "receive.fsck.hasDotdot", "error"},
-		{"-C", tmp, "config", "receive.fsck.hasDotgit", "error"},
-	} {
-		if _, err := m.git(ctx, "", nil, args...); err != nil {
-			return err
-		}
+	if _, err := m.git(ctx, "", nil, "init", "--quiet", "--bare", tmp); err != nil {
+		return err
+	}
+	if err := m.configure(ctx, tmp); err != nil {
+		return err
 	}
 	out, err := m.git(ctx, "", auth, "ls-remote", "--symref", up, "HEAD")
 	if err != nil {
@@ -109,6 +101,41 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 	}
 	if err := os.Rename(tmp, dir); err != nil {
 		return fmt.Errorf("gate: %w", err)
+	}
+	return nil
+}
+
+// configure writes into the mirror at dir the settings every mirror
+// carries: the gate's hooks, pushes and partial clones served, and
+// pushed objects checked.
+func (m *Mirrors) configure(ctx context.Context, dir string) error {
+	for _, kv := range [][2]string{
+		{"core.hooksPath", m.cfg.HooksDir},
+		{"http.receivepack", "true"},
+		{"uploadpack.allowFilter", "true"},
+		{"receive.fsckObjects", "true"},
+		{"receive.fsck.hasDot", "error"},
+		{"receive.fsck.hasDotdot", "error"},
+		{"receive.fsck.hasDotgit", "error"},
+	} {
+		if _, err := m.git(ctx, "", nil, "-C", dir, "config", kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ConfigureAll writes the settings configure writes into every mirror
+// under the root, so mirrors an older gate created carry them too.
+func (m *Mirrors) ConfigureAll(ctx context.Context) error {
+	dirs, err := filepath.Glob(filepath.Join(m.cfg.Root, "*", "*.git"))
+	if err != nil {
+		return fmt.Errorf("gate: %w", err)
+	}
+	for _, dir := range dirs {
+		if err := m.configure(ctx, dir); err != nil {
+			return err
+		}
 	}
 	return nil
 }

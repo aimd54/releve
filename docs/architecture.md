@@ -66,6 +66,11 @@ quarantine; the `pre-receive` hook checks each command and its commits,
 then forwards the push to the forge with `git push --atomic`. The
 mirror's refs move only when the forge accepted.
 
+Each mirror runs the gate's hooks and checks pushed objects with
+`receive.fsckObjects`, refusing tree entries named `.`, `..` or `.git`
+in any case. The gate writes these settings when it creates a mirror
+and, at start, into every mirror already on its volume.
+
 A push holds its repository's mirror: a ref advertisement for that
 repository waits until the push ends, so its fetch cannot move a ref
 the push is about to update. Once the forge accepts, the hook says so

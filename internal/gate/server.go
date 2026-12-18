@@ -4,6 +4,7 @@
 package gate
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -25,8 +26,9 @@ type Handler struct {
 	backend *cgi.Handler
 }
 
-// NewHandler returns the gate's HTTP handler. tokens mints the forge
-// credential in app mode and is nil otherwise.
+// NewHandler returns the gate's HTTP handler, once every existing mirror
+// carries the current settings. tokens mints the forge credential in app
+// mode and is nil otherwise.
 func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 	if c.AppMode() != (tokens != nil) {
 		return nil, errors.New("gate: app tokens are given exactly in app mode")
@@ -36,10 +38,14 @@ func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 		return nil, fmt.Errorf("gate: %w", err)
 	}
 	f := c.ForgeConfig()
+	mirrors := NewMirrors(f)
+	if err := mirrors.ConfigureAll(context.Background()); err != nil {
+		return nil, err
+	}
 	return &Handler{
 		cfg:     c,
 		tokens:  tokens,
-		mirrors: NewMirrors(f),
+		mirrors: mirrors,
 		backend: &cgi.Handler{
 			Path: gitPath,
 			Args: []string{"http-backend"},

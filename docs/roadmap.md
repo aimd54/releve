@@ -42,12 +42,11 @@ Released as v0.1.0 on 2026-12-16.
 - One forge account per profile, once sessions run unattended or
   third-party models join; with dispatch's service, per-session tokens
   minted outside the pod, so the push gate holds no long-lived key.
-- Push gate hardening: fsck settings applied to mirrors created before
-  they existed; refusing `.git` spellings that only some platforms fold
-  (`git~1`, `.git.`) in the gate's own path rule as well as through
-  fsck; reaping the processes git leaves to the gate, which runs as
-  PID 1 of its container. Not measured yet: a mirror's first fetch and
-  disk use on a large repository, and two concurrent pushes to one
-  mirror.
+- Push gate hardening: refusing `.git` spellings that only some
+  platforms fold (`git~1`, `.git.`) in the gate's own path rule as well
+  as through fsck; reaping the processes git leaves to the gate, which
+  runs as PID 1 of its container. Not measured yet: a mirror's first
+  fetch and disk use on a large repository, and two concurrent pushes to
+  one mirror.
 - Upstream: an opencode harness for kagent once opencode on Qwen is
   known to work; contributions to Agent Sandbox as needs appear.
