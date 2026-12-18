@@ -135,8 +135,10 @@ every start of the pod it:
 5. sets up the agent: for Claude Code, the first-run state and, with a
    state repository, gellee's hooks and its `/handoff` skill, with the
    store, branch and machine in their environment; for opencode, its
-   configuration, with the model gateway as its only provider, the same
-   skill, gellee's plugin that adds the project's status to every
+   configuration, with the model gateway as its only provider: a policy
+   denies every other provider, opencode's built-in free models
+   included, so a default model that cannot load falls back within the
+   gateway and never outside it; then the same skill, gellee's plugin that adds the project's status to every
    request, and a server password generated once, in
    `~/.config/releve/opencode-password`;
 6. runs `mise install` when the project has a `mise.toml`, a

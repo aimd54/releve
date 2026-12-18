@@ -1,0 +1,42 @@
+{
+  "model": "releve/default",
+  "policies": [
+    {
+      "action": "provider.use",
+      "effect": "deny",
+      "resource": "*"
+    },
+    {
+      "action": "provider.use",
+      "effect": "allow",
+      "resource": "releve"
+    }
+  ],
+  "providers": {
+    "releve": {
+      "models": {
+        "default": {
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true
+          },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
+          "modelID": "local/qwen4-35b"
+        }
+      },
+      "name": "Model gateway",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://gateway.invalid:8080/v1"
+      }
+    }
+  }
+}

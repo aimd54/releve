@@ -13,9 +13,15 @@ import (
 // OpencodeConfig returns opencode's configuration: one provider, the
 // model gateway as an OpenAI-compatible endpoint, and its model as the
 // default. The gateway holds the provider keys; the session holds none.
+// The policies deny every other provider, the built-in free ones
+// included, so opencode cannot fall back to a model outside the gateway.
 func OpencodeConfig(gateway, model string, contextTokens, outputTokens int) ([]byte, error) {
 	return marshal(map[string]any{
 		"model": "releve/default",
+		"policies": []map[string]string{
+			{"action": "provider.use", "resource": "*", "effect": "deny"},
+			{"action": "provider.use", "resource": "releve", "effect": "allow"},
+		},
 		"providers": map[string]any{
 			"releve": map[string]any{
 				"name":     "Model gateway",

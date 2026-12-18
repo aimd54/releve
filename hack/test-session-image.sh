@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Checks the session images: user 1000 with HOME at /home/session,
-# session-init under tini, the pinned agent, mise and gellee.
+# session-init under tini, the pinned agent, mise and gellee, and that
+# opencode with session-init's configuration offers the gateway's model
+# alone.
 set -euo pipefail
 
 usage="usage: test-session-image.sh CLAUDE_IMAGE OPENCODE_IMAGE"
@@ -55,4 +57,10 @@ case $version in 2.1.337*) ;; *) fail "claude is $version, want 2.1.337" ;; esac
 run "$opencode_image" test -s /usr/share/licenses/opencode/LICENSE || fail "$opencode_image lacks the licence of opencode"
 version=$(run "$opencode_image" opencode --version)
 case $version in *2.4.5*) ;; *) fail "opencode is $version, want 2.4.5" ;; esac
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5, mise, gellee v0.4.0 and its opencode plugin"
+# Without network and with the model fetch off, as in a session: opencode's
+# built-in catalog still holds its free models, which the policies remove.
+cfg=$(dirname "$0")/../internal/sessioninit/testdata/opencode.jsonc
+models=$(docker run --rm -i --network none -e OPENCODE_DISABLE_MODELS_FETCH=1 --entrypoint sh "$opencode_image" -c \
+  'mkdir -p ~/.config/opencode && cat >~/.config/opencode/opencode.jsonc && opencode models --standalone' <"$cfg") || fail "opencode models failed: $models"
+[ "$models" = releve/default ] || fail "opencode offers models outside the gateway: $models"
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise, gellee v0.4.0 and its opencode plugin"

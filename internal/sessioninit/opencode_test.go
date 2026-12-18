@@ -5,6 +5,8 @@ package sessioninit
 
 import (
 	"bytes"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -31,6 +33,39 @@ func TestOpencodeConfig(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("got %v, want %v in\n%s", c.got, c.want, b)
 		}
+	}
+}
+
+// The policies leave the gateway as opencode's only provider, so a default
+// model that cannot load falls back within the gateway, never to opencode's
+// own free models.
+func TestOpencodeConfigAllowsOnlyTheGateway(t *testing.T) {
+	b, err := OpencodeConfig("http://gateway.invalid:8080/v1", "local/qwen4-35b", 65536, 8192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []any{
+		map[string]any{"action": "provider.use", "resource": "*", "effect": "deny"},
+		map[string]any{"action": "provider.use", "resource": "releve", "effect": "allow"},
+	}
+	if got := at(decode(t, b), "policies"); !reflect.DeepEqual(got, want) {
+		t.Errorf("policies are %v, want %v in\n%s", got, want, b)
+	}
+}
+
+// testdata/opencode.jsonc is the configuration the session image's test
+// gives the real opencode, which must then list releve/default alone.
+func TestOpencodeConfigMatchesTestdata(t *testing.T) {
+	b, err := OpencodeConfig("http://gateway.invalid:8080/v1", "local/qwen4-35b", 65536, 8192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/opencode.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(b, want) {
+		t.Errorf("testdata/opencode.jsonc is stale; OpencodeConfig gives\n%s", b)
 	}
 }
 
