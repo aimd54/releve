@@ -56,6 +56,10 @@ A forge behind a private CA is trusted through `forge.caConfigMap`: the
 gate's container mounts that ConfigMap's key read-only and git reads it
 through `GIT_SSL_CAINFO`; the agent's container gets neither.
 
+git's processes, the mirror's fetch and the hook's push alike, receive
+`PATH`, `HOME` and `GIT_SSL_CAINFO` from the gate's environment and no
+other variable of it.
+
 On every ref advertisement it fetches the repository's branches and
 tags from the forge into a bare mirror. A push lands in the mirror's
 quarantine; the `pre-receive` hook checks each command and its commits,

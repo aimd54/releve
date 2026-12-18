@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,13 +57,14 @@ func TestMirrorIsPublishedComplete(t *testing.T) {
 	if err := os.MkdirAll(wrapper, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\nif [ -d \"$FINAL\" ]; then echo \"$*\" >> \"$LOG\"; fi\nexec " + realGit + " \"$@\"\n"
+	// The mirror's git receives only PATH, HOME and GIT_SSL_CAINFO: the
+	// paths are written into the script.
+	script := fmt.Sprintf("#!/bin/sh\nif [ -d %q ]; then echo \"$*\" >> %q; fi\nexec %q \"$@\"\n",
+		cfg.MirrorDir("alice/proj"), logFile, realGit)
 	if err := os.WriteFile(filepath.Join(wrapper, "git"), []byte(script), 0o755); err != nil { //nolint:gosec // a test script must be executable
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", wrapper+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("FINAL", cfg.MirrorDir("alice/proj"))
-	t.Setenv("LOG", logFile)
 	if err := NewMirrors(cfg).Refresh(context.Background(), "alice/proj"); err != nil {
 		t.Fatal(err)
 	}

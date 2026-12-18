@@ -12,19 +12,43 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
+// inheritedEnv names the variables of the gate's environment that git
+// receives: in the server's own commands, and through git http-backend
+// in the hook's.
+var inheritedEnv = []string{"PATH", "HOME", "GIT_SSL_CAINFO"}
+
+// inherited returns the variables of environ that inheritedEnv names.
+func inherited(environ []string) []string {
+	var out []string
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		if slices.Contains(inheritedEnv, k) {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 // gitCommand is git in dir with env added to the process environment.
 // When ctx ends, git ends with the processes it started, its transport
 // to the forge among them.
 func gitCommand(ctx context.Context, dir string, env []string, args ...string) *exec.Cmd {
+	return gitCommandFrom(ctx, os.Environ(), dir, env, args...)
+}
+
+// gitCommandFrom is gitCommand with base in place of the process
+// environment.
+func gitCommandFrom(ctx context.Context, base []string, dir string, env []string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // arguments are built by the gate
 	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), env...)
+	cmd.Env = append(append(slices.Clone(base), "GIT_TERMINAL_PROMPT=0"), env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
@@ -34,7 +58,12 @@ func gitCommand(ctx context.Context, dir string, env []string, args ...string) *
 // runGit runs git in dir with env added to the process environment and
 // returns its standard output.
 func runGit(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
-	cmd := gitCommand(ctx, dir, env, args...)
+	return runGitFrom(ctx, os.Environ(), dir, env, args...)
+}
+
+// runGitFrom is runGit with base in place of the process environment.
+func runGitFrom(ctx context.Context, base []string, dir string, env []string, args ...string) ([]byte, error) {
+	cmd := gitCommandFrom(ctx, base, dir, env, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

@@ -259,3 +259,53 @@ func TestTheCredentialReachesAForgeUnderAPath(t *testing.T) {
 	head := f.commitFile(dir, "src/b.txt", "b\n")
 	f.pushed(dir, "alice/alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
 }
+
+// TestGitSeesTheSameEnvironmentForFetchAndPush checks the variables the
+// gate's git commands inherit: the mirror's fetch and the hook's push
+// see PATH, HOME and GIT_SSL_CAINFO, and no other variable of the
+// gate's environment.
+func TestGitSeesTheSameEnvironmentForFetchAndPush(t *testing.T) {
+	forge := gittest.NewTLSForge(t, botUser, botToken)
+	t.Setenv("GIT_SSL_CAINFO", forge.CAFile())
+	t.Setenv("RELEVE_STRAY", "stray")
+	f := newFixtureOn(t, forge)
+	want := map[string]string{}
+	for _, k := range []string{"PATH", "HOME", "GIT_SSL_CAINFO"} {
+		want[k] = os.Getenv(k)
+	}
+	var mu sync.Mutex
+	seen := map[string]int{}
+	f.forge.OnRequest(func(r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		req := filepath.Base(r.URL.Path)
+		for _, p := range processesNaming(t, f.forge.URL()) {
+			seen[req]++
+			env := map[string]string{}
+			for _, kv := range bytes.Split(p.env, []byte{0}) {
+				if k, v, ok := strings.Cut(string(kv), "="); ok {
+					env[k] = v
+				}
+			}
+			for k, v := range want {
+				// git puts its exec path in front of PATH.
+				if env[k] != v && (k != "PATH" || !strings.HasSuffix(env[k], ":"+v)) {
+					t.Errorf("%s: %q has %s=%q, want %q", req, p.args, k, env[k], v)
+				}
+			}
+			if _, ok := env["RELEVE_STRAY"]; ok {
+				t.Errorf("%s: %q inherits RELEVE_STRAY", req, p.args)
+			}
+		}
+	})
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
+	mu.Lock()
+	defer mu.Unlock()
+	for _, req := range []string{"refs", "git-upload-pack", "git-receive-pack"} {
+		if seen[req] == 0 {
+			t.Errorf("no git process was seen during a %s request: %v", req, seen)
+		}
+	}
+}

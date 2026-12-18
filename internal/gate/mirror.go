@@ -15,7 +15,8 @@ import (
 )
 
 // Mirrors keeps one bare mirror per repository under the root, one
-// refresh at a time per repository.
+// refresh at a time per repository. Its git commands receive only the
+// variables inheritedEnv names, as the hook does.
 type Mirrors struct {
 	cfg   Config
 	mu    sync.Mutex
@@ -25,6 +26,12 @@ type Mirrors struct {
 // NewMirrors returns the mirrors of c.
 func NewMirrors(c Config) *Mirrors {
 	return &Mirrors{cfg: c, locks: map[string]*sync.Mutex{}}
+}
+
+// git runs git with the variables of the gate's environment that
+// inheritedEnv names.
+func (m *Mirrors) git(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	return runGitFrom(ctx, inherited(os.Environ()), dir, env, args...)
 }
 
 func (m *Mirrors) lock(repo string) func() {
@@ -57,7 +64,7 @@ func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	} else if err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
-	_, err = runGit(ctx, dir, auth, "fetch", "--quiet", "--prune", "--no-write-fetch-head", up,
+	_, err = m.git(ctx, dir, auth, "fetch", "--quiet", "--prune", "--no-write-fetch-head", up,
 		"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 	return err
 }
@@ -87,16 +94,16 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 		{"-C", tmp, "config", "receive.fsck.hasDotdot", "error"},
 		{"-C", tmp, "config", "receive.fsck.hasDotgit", "error"},
 	} {
-		if _, err := runGit(ctx, "", nil, args...); err != nil {
+		if _, err := m.git(ctx, "", nil, args...); err != nil {
 			return err
 		}
 	}
-	out, err := runGit(ctx, "", auth, "ls-remote", "--symref", up, "HEAD")
+	out, err := m.git(ctx, "", auth, "ls-remote", "--symref", up, "HEAD")
 	if err != nil {
 		return err
 	}
 	if target := symrefHead(out); target != "" {
-		if _, err := runGit(ctx, tmp, nil, "symbolic-ref", "HEAD", target); err != nil {
+		if _, err := m.git(ctx, tmp, nil, "symbolic-ref", "HEAD", target); err != nil {
 			return err
 		}
 	}
