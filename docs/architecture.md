@@ -69,7 +69,11 @@ mirror's refs move only when the forge accepted.
 Each mirror runs the gate's hooks and checks pushed objects with
 `receive.fsckObjects`, refusing tree entries named `.`, `..` or `.git`
 in any case. The gate writes these settings when it creates a mirror
-and, at start, into every mirror already on its volume.
+and, at start, into every mirror already on its volume. The path rule
+for the state repository refuses the same entries on its own, along
+with the spellings NTFS or HFS+ resolve to `.git`: the short name
+`git~1`, trailing dots and spaces, a `:stream` suffix and the code
+points HFS+ ignores.
 
 A push holds its repository's mirror: a ref advertisement for that
 repository waits until the push ends, so its fetch cannot move a ref

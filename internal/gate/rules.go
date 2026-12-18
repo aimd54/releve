@@ -179,10 +179,39 @@ func firstPaths(set map[string]bool) string {
 }
 
 // hasUnsafeComponent reports whether a component of p is empty, ".", ".."
-// or ".git" in any letter case.
+// or a spelling of ".git" (see isDotGit).
 func hasUnsafeComponent(p string) bool {
 	for _, c := range strings.Split(p, "/") {
-		if c == "" || c == "." || c == ".." || strings.EqualFold(c, ".git") {
+		if c == "" || c == "." || c == ".." || isDotGit(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// isDotGit reports whether name resolves to ".git" on some filesystem: in
+// any ASCII letter case, without the code points HFS+ ignores, as the NTFS
+// short name "git~1", or followed by dots and spaces up to an optional
+// ":stream" suffix. It refuses every name git's fsck reports as hasDotgit,
+// and a few that mix the HFS+ and NTFS spellings.
+func isDotGit(name string) bool {
+	n := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			return r + ('a' - 'A')
+		case r >= 0x200c && r <= 0x200f, r >= 0x202a && r <= 0x202e,
+			r >= 0x206a && r <= 0x206f, r == 0xfeff:
+			return -1
+		}
+		return r
+	}, name)
+	for _, base := range []string{".git", "git~1"} {
+		rest, ok := strings.CutPrefix(n, base)
+		if !ok {
+			continue
+		}
+		rest, _, _ = strings.Cut(rest, ":")
+		if strings.Trim(rest, ". ") == "" {
 			return true
 		}
 	}

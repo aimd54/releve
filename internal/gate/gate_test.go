@@ -576,7 +576,17 @@ func commitWithEntry(t *testing.T, dir, rev, name string) string {
 	return gittest.Git(t, dir, "commit-tree", r, "-p", rev, "-m", "unsafe entry")
 }
 
-var unsafeNames = []string{".", "..", ".git", ".GIT", ".Git"}
+// unsafeNames are entries git's fsck refuses: ".git" in any letter case and
+// the spellings NTFS or HFS+ resolve to it.
+var unsafeNames = []string{
+	".", "..", ".git", ".GIT", ".Git",
+	"git~1", "GIT~1", "git~1.", ".git.", ".git..", ".git ", ".git. .",
+	".git::$INDEX_ALLOCATION", ".git:x",
+	".g\u200cit", ".\u200dgit", ".git\ufeff", ".G\u202aIT",
+}
+
+// nearDotGitNames are entries git's fsck accepts that resemble ".git".
+var nearDotGitNames = []string{"git", "git~2", ".gitx", "git~1x", ".git-x", "x.git", ".g\u200bit"}
 
 func TestUnsafeTreeEntriesAreRefused(t *testing.T) {
 	for _, name := range unsafeNames {
@@ -610,6 +620,26 @@ func TestStateRuleRefusesUnsafePathComponents(t *testing.T) {
 			}
 			if got, want := f.forge.Ref("alice/state", "refs/heads/main"), old; got != want {
 				t.Fatalf("forge main = %q, want it unchanged at %q", got, want)
+			}
+		})
+	}
+}
+
+func TestStateRuleAcceptsNamesNearDotGit(t *testing.T) {
+	for _, name := range nearDotGitNames {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.clone("alice/state")
+			mirror := f.cfg.MirrorDir("alice/state")
+			old := f.mirrorRef("alice/state", "refs/heads/main")
+			commit := commitWithEntry(t, mirror, "refs/heads/main", name)
+			s, err := session.FromAnnotations(sessionAnnotations())
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := old + " " + commit + " refs/heads/main\n"
+			if err := gate.RunPreReceive(context.Background(), f.cfg, s, mirror, strings.NewReader(in), io.Discard); err != nil {
+				t.Fatalf("RunPreReceive = %v, want the entry accepted", err)
 			}
 		})
 	}
