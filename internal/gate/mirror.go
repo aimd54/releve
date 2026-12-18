@@ -15,7 +15,7 @@ import (
 )
 
 // Mirrors keeps one bare mirror per repository under the root, one
-// refresh at a time per repository. Its git commands receive only the
+// refresh or push at a time per repository. Its git commands receive only the
 // variables inheritedEnv names, as the hook does.
 type Mirrors struct {
 	cfg   Config

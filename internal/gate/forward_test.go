@@ -309,3 +309,48 @@ func TestGitSeesTheSameEnvironmentForFetchAndPush(t *testing.T) {
 		}
 	}
 }
+
+// A fetch that arrives while the forge holds a push it accepted waits
+// for the push: the push ends accepted and the mirror holds what the
+// forge does.
+func TestAFetchDuringAPushWaitsForIt(t *testing.T) {
+	f := newFixture(t)
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	accepted := filepath.Join(t.TempDir(), "accepted")
+	hook := "#!/bin/sh\n: > '" + accepted + "'\ni=0\nwhile [ $i -lt 6 ]; do echo waiting >&2; sleep 0.5; i=$((i+1)); done\n"
+	if err := os.WriteFile(filepath.Join(f.forge.Bare("alice/proj"), "hooks", "post-receive"), []byte(hook), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fetched := make(chan int, 1)
+	go func() {
+		for range 200 {
+			if _, err := os.Stat(accepted); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		resp, err := http.Get(f.url + "/alice/proj.git/info/refs?service=git-upload-pack")
+		if err != nil {
+			fetched <- 0
+			return
+		}
+		_ = resp.Body.Close()
+		fetched <- resp.StatusCode
+	}()
+	out, code := pushWithin(t, dir, 30*time.Second)
+	if code != 0 || !strings.Contains(out, "gate: the forge accepted the push") {
+		t.Fatalf("push: exit %d\n%s", code, out)
+	}
+	if status := <-fetched; status != http.StatusOK {
+		t.Errorf("the fetch during the push got status %d", status)
+	}
+	for name, got := range map[string]string{
+		"forge":  f.forge.Ref("alice/proj", "refs/heads/agent/t"),
+		"mirror": f.mirrorRef("alice/proj", "refs/heads/agent/t"),
+	} {
+		if got != head {
+			t.Errorf("%s agent/t = %q, want %q", name, got, head)
+		}
+	}
+}

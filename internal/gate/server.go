@@ -79,6 +79,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
+		// A refresh during the push would move the refs receive-pack
+		// updates once the forge accepted.
+		defer h.mirrors.lock(repo)()
+	}
 	h.backend.ServeHTTP(w, r)
 }
 

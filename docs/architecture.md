@@ -66,6 +66,13 @@ quarantine; the `pre-receive` hook checks each command and its commits,
 then forwards the push to the forge with `git push --atomic`. The
 mirror's refs move only when the forge accepted.
 
+A push holds its repository's mirror: a ref advertisement for that
+repository waits until the push ends, so its fetch cannot move a ref
+the push is about to update. Once the forge accepts, the hook says so
+to the client. A mirror that then fails to record the push reports its
+own error after that line, and the next ref advertisement brings it
+level with the forge.
+
 A fetch or a push ends when the forge has sent and taken nothing for
 `GATE_STALL_TIMEOUT`, one minute by default; one that is slow but moving
 goes on. A forge that buffers its responses counts as silent while it

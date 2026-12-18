@@ -109,7 +109,7 @@ func RunPreReceive(ctx context.Context, c Config, s session.Session, gitDir stri
 
 // Forward pushes the commands' commits to repo on the forge, atomically
 // and never forced, writing git's output, the forge's reasons included,
-// to stderr.
+// to stderr, then a line saying the forge accepted.
 func Forward(ctx context.Context, c Config, gitDir, repo string, cmds []Command, stderr io.Writer) error {
 	auth, err := ForgeEnv(c)
 	if err != nil {
@@ -124,5 +124,6 @@ func Forward(ctx context.Context, c Config, gitDir, repo string, cmds []Command,
 	if err := push.Run(); err != nil {
 		return errors.New("the forge refused the push or did not confirm it: fetch before pushing again")
 	}
+	fmt.Fprintln(stderr, "gate: the forge accepted the push")
 	return nil
 }
