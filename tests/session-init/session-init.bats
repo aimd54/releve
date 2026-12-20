@@ -166,6 +166,7 @@ setup() {
   [ "$(jq -r '.model' "$cfg")" = releve/default ]
   [ "$(jq -r '.providers.releve.settings.baseURL' "$cfg")" = http://gateway.invalid:8080/v1 ]
   [ "$(jq -r '.providers.releve.models.default.modelID' "$cfg")" = local/qwen ]
+  [ "$(jq -r '.providers.releve.models.default.name' "$cfg")" = local/qwen ]
   [ "$(jq -c '[.policies[] | [.action, .resource, .effect]]' "$cfg")" = '[["provider.use","*","deny"],["provider.use","releve","allow"]]' ]
   [ -f "$HOME/.claude/skills/handoff/SKILL.md" ]
   [ "$(readlink "$HOME/.config/opencode/plugins/gellee-status.ts")" = /opt/gellee/opencode/gellee-status.ts ]

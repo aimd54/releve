@@ -131,10 +131,11 @@ type Logout struct {
 
 // Password is session-init password's report: how to reach opencode serve.
 type Password struct {
-	User   string `json:"user"`
-	Secret string `json:"password"`
-	Port   int    `json:"port"` // opencode serve's port in the pod
-	Error  string `json:"error,omitempty"`
+	User      string `json:"user"`
+	Secret    string `json:"password"`
+	Port      int    `json:"port"`                // opencode serve's port in the pod
+	Workspace string `json:"workspace,omitempty"` // the session's checkout in the pod
+	Error     string `json:"error,omitempty"`
 }
 
 // Link is session-init link's report: Remote Control's link, when the

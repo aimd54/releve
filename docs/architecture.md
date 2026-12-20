@@ -35,8 +35,8 @@ Interfaces in the first version:
   Control.
 - opencode sessions are reached with `open`, which port-forwards to
   `opencode serve` (its API and web interface, behind a password) and
-  opens a browser. No ingress until an authenticated route for a
-  mobile client is added.
+  opens a browser signed in to it. No ingress until an authenticated
+  route for a mobile client is added.
 - Any session can be reached with `attach`, the tmux terminal.
 
 releve runs no server of its own: the CLI creates claims with the
@@ -281,8 +281,10 @@ terminal; `login` runs it again.
 The pod is found by the controller's `agents.x-k8s.io/claim-uid` label,
 and its agent and interface by the template's annotations. `attach`
 opens the agent's tmux session; `open` port-forwards to `opencode serve`
-and prints its address and password, or prints a Claude session's
-Remote Control link. `list` shows every session with its profile,
+and prints its address and password and the session's checkout, or
+prints a Claude session's Remote Control link. The address carries the
+password as `auth_token`, which opencode's web app reads and removes
+from the address bar. `list` shows every session with its profile,
 branch, age and whether its work is pushed.
 
 What needs the pod's own paths runs as a `session-init` subcommand
@@ -293,7 +295,7 @@ through `kubectl exec`, printing a JSON report:
 | `check` | after fetching `origin` with pruning: changed and untracked paths, commits that no `origin` branch holds, stashes |
 | `flush` | `gellee flush --json` for the session's project: each store delivered, its last push time, commits not pushed |
 | `logout` | `claude auth logout`, and the credentials file removed and checked gone |
-| `password` | `opencode serve`'s user, password and port |
+| `password` | `opencode serve`'s user, password and port, and the session's checkout |
 | `link` | the last Remote Control link in the agent's terminal |
 
 `stop` refuses while `check` reports anything to lose or cannot run,

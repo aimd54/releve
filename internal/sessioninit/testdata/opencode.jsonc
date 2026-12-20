@@ -29,7 +29,8 @@
             "context": 65536,
             "output": 8192
           },
-          "modelID": "local/qwen4-35b"
+          "modelID": "local/qwen4-35b",
+          "name": "local/qwen4-35b"
         }
       },
       "name": "Model gateway",

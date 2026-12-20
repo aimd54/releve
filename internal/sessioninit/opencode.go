@@ -12,7 +12,7 @@ import (
 
 // OpencodeConfig returns opencode's configuration: one provider, the
 // model gateway as an OpenAI-compatible endpoint, and its model as the
-// default. The gateway holds the provider keys; the session holds none.
+// default, shown under its id at the gateway. The gateway holds the provider keys; the session holds none.
 // The policies deny every other provider, the built-in free ones
 // included, so opencode cannot fall back to a model outside the gateway.
 func OpencodeConfig(gateway, model string, contextTokens, outputTokens int) ([]byte, error) {
@@ -30,6 +30,7 @@ func OpencodeConfig(gateway, model string, contextTokens, outputTokens int) ([]b
 				"models": map[string]any{
 					"default": map[string]any{
 						"modelID": model,
+						"name":    model,
 						"capabilities": map[string]any{
 							"tools": true, "input": []string{"text"}, "output": []string{"text"},
 						},

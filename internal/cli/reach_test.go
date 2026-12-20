@@ -5,6 +5,8 @@ package cli
 
 import (
 	"context"
+	"encoding/base64"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -35,7 +37,8 @@ const secret = "abababababababababababababababababababababababababababababababab
 func TestOpenForwardsToOpencodeAndOpensTheBrowser(t *testing.T) {
 	h := newHarness(t)
 	reachFixture(h, "opencode", "opencode-web")
-	h.fake.On(execIn+"session-init password", kubetest.Result{Out: `{"user":"opencode","password":"` + secret + `","port":4096}`})
+	h.fake.On(execIn+"session-init password", kubetest.Result{Out: `{"user":"opencode","password":"` + secret +
+		`","port":4096,"workspace":"/home/session/projects/team/app"}`})
 	h.fake.On("port-forward pod/"+podName+" --address=127.0.0.1 4242:4096",
 		kubetest.Result{Out: "Forwarding from 127.0.0.1:4242 -> 4096\n"})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -47,11 +50,22 @@ func TestOpenForwardsToOpencodeAndOpensTheBrowser(t *testing.T) {
 	if err := h.app.Open(ctx, OpenOptions{Name: sessionName}); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.browsed) != 1 || h.browsed[0] != "http://127.0.0.1:4242/" {
-		t.Errorf("browsed = %v", h.browsed)
+	if len(h.browsed) != 1 {
+		t.Fatalf("browsed = %v", h.browsed)
 	}
-	if out := h.stdout.String(); !strings.Contains(out, "user opencode, password "+secret) {
-		t.Errorf("stdout = %q", out)
+	u, err := url.Parse(h.browsed[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := base64.StdEncoding.DecodeString(u.Query().Get("auth_token"))
+	if u.Scheme+"://"+u.Host+u.Path != "http://127.0.0.1:4242/" || err != nil || string(token) != "opencode:"+secret {
+		t.Errorf("browsed %s: token %q, %v", h.browsed[0], token, err)
+	}
+	out := h.stdout.String()
+	for _, want := range []string{h.browsed[0] + "\n", "user opencode, password " + secret, "checkout /home/session/projects/team/app\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout %q lacks %q", out, want)
+		}
 	}
 	if c := h.fake.Calls("port-forward"); len(c) != 1 || c[0].Kind != "start" {
 		t.Errorf("port-forward calls = %+v", c)

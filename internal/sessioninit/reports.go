@@ -130,7 +130,8 @@ func Logout(ctx context.Context, c Config) report.Logout {
 }
 
 // ReadPassword reads opencode serve's password, which the session's
-// first start created; it never creates one.
+// first start created; it never creates one. The report names the
+// session's checkout when the annotations can be read.
 func ReadPassword(c Config) report.Password {
 	data, err := os.ReadFile(c.OpencodePasswordFile())
 	if err != nil {
@@ -140,7 +141,11 @@ func ReadPassword(c Config) report.Password {
 	if !ValidPassword(p) {
 		return report.Password{Error: c.OpencodePasswordFile() + " does not hold a password"}
 	}
-	return report.Password{User: "opencode", Secret: p, Port: c.OpencodePort}
+	pw := report.Password{User: "opencode", Secret: p, Port: c.OpencodePort}
+	if s, err := session.Load(c.AnnotationsFile); err == nil {
+		pw.Workspace = c.Workspace(s)
+	}
+	return pw
 }
 
 var linkRe = regexp.MustCompile(`https://claude\.ai/code/[A-Za-z0-9_\-/?=&.]+`)

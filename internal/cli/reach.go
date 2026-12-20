@@ -5,8 +5,10 @@ package cli
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/aimd54/releve/internal/claim"
@@ -96,10 +98,14 @@ func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
 		_ = p.Wait()
 		return err
 	}
-	url := "http://" + addr + "/"
-	fmt.Fprintf(a.Stdout, "%s\nuser %s, password %s\nCtrl-C ends the port-forward\n", url, pw.User, pw.Secret)
+	u := signInURL(addr, pw.User, pw.Secret)
+	fmt.Fprintf(a.Stdout, "%s\nuser %s, password %s\n", u, pw.User, pw.Secret)
+	if pw.Workspace != "" {
+		fmt.Fprintf(a.Stdout, "checkout %s\n", pw.Workspace)
+	}
+	fmt.Fprintln(a.Stdout, "Ctrl-C ends the port-forward")
 	if !o.NoBrowser {
-		if err := a.Browse(url); err != nil {
+		if err := a.Browse(u); err != nil {
 			a.warnf("%v", err)
 		}
 	}
@@ -111,6 +117,14 @@ func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
 		return err
 	}
 	return nil
+}
+
+// signInURL is opencode's web app at addr, signed in: the app reads the
+// credentials from auth_token, base64 of user:password, and removes the
+// parameter from the address bar.
+func signInURL(addr, user, password string) string {
+	q := url.Values{"auth_token": {base64.StdEncoding.EncodeToString([]byte(user + ":" + password))}}
+	return "http://" + addr + "/?" + q.Encode()
 }
 
 // listening waits until kubectl reports that it listens on addr, so that

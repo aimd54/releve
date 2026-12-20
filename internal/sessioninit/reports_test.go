@@ -297,6 +297,19 @@ func TestReadPasswordNeverCreatesOne(t *testing.T) {
 	}
 }
 
+func TestReadPasswordNamesTheCheckout(t *testing.T) {
+	home := t.TempDir()
+	c := Config{Home: home, AnnotationsFile: filepath.Join(home, "annotations"), OpencodePort: 4096}
+	write(t, c.AnnotationsFile, string(annotations("agent/x")))
+	if err := os.MkdirAll(filepath.Dir(c.OpencodePasswordFile()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, c.OpencodePasswordFile(), strings.Repeat("ab", 32)+"\n")
+	if p := ReadPassword(c); p.Workspace != filepath.Join(home, "projects", "team", "app") || p.Error != "" {
+		t.Errorf("password report %+v", p)
+	}
+}
+
 func TestLinkFindsTheLastRemoteControlLink(t *testing.T) {
 	dir := t.TempDir()
 	stub(t, dir, "tmux")

@@ -26,6 +26,7 @@ func TestOpencodeConfig(t *testing.T) {
 		{at(m, append(p, "package")...), "@opencode/ai/providers/openai-compatible"},
 		{at(m, append(p, "settings", "baseURL")...), "http://gateway.invalid:8080/v1"},
 		{at(m, append(model, "modelID")...), "local/qwen4-35b"},
+		{at(m, append(model, "name")...), "local/qwen4-35b"},
 		{at(m, append(model, "capabilities", "tools")...), true},
 		{at(m, append(model, "limit", "context")...), float64(65536)},
 		{at(m, append(model, "limit", "output")...), float64(8192)},
