@@ -27,6 +27,11 @@ milestone:
 | [Dispatch](https://github.com/aimd54/releve/milestone/4) | Sessions started by a service or another agent |
 | [Session lifecycle](https://github.com/aimd54/releve/milestone/5) | Logins, pause, resume, expiry, and the tools a session starts with |
 
+Two pieces of work belong to gellee: opencode usage in the collector
+([gellee#50](https://github.com/aimd54/gellee/issues/50)), and sessions
+on the Workers page
+([gellee#53](https://github.com/aimd54/gellee/issues/53)).
+
 ## Decisions
 
 The decisions behind the first version are in the
