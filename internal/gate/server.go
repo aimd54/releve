@@ -27,8 +27,9 @@ type Handler struct {
 }
 
 // NewHandler returns the gate's HTTP handler, once every existing mirror
-// carries the current settings. tokens mints the forge credential in app
-// mode and is nil otherwise.
+// carries the current settings. The hooks directory must exist: the
+// handler logs the refusals the hook reports there. tokens mints the
+// forge credential in app mode and is nil otherwise.
 func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 	if c.AppMode() != (tokens != nil) {
 		return nil, errors.New("gate: app tokens are given exactly in app mode")
@@ -40,6 +41,9 @@ func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 	f := c.ForgeConfig()
 	mirrors := NewMirrors(f)
 	if err := mirrors.ConfigureAll(context.Background()); err != nil {
+		return nil, err
+	}
+	if err := logRefusals(c); err != nil {
 		return nil, err
 	}
 	return &Handler{
@@ -67,6 +71,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	repo, ok := h.route(s, r.URL.Path)
 	if !ok {
+		log.Print(refusalLine("a request", r.URL.Path+": repository not served"))
 		http.Error(w, "repository not served", http.StatusForbidden)
 		return
 	}

@@ -19,7 +19,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/aimd54/releve/internal/gate"
 	"github.com/aimd54/releve/internal/gittest"
@@ -72,11 +74,42 @@ type fixture struct {
 	url   string
 }
 
+// logBuffer holds log lines and can be read while the gate writes them.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// waitFor returns the log once it ends with a line, or fails after ten
+// seconds without one.
+func (b *logBuffer) waitFor(t *testing.T) string {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if s := b.String(); strings.HasSuffix(s, "\n") {
+			return strings.TrimSuffix(s, "\n")
+		}
+	}
+	t.Fatalf("nothing was logged: %q", b.String())
+	return ""
+}
+
 // captureLog sends the standard logger's lines, without timestamps, to
 // the returned buffer until t ends.
-func captureLog(t *testing.T) *bytes.Buffer {
+func captureLog(t *testing.T) *logBuffer {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf logBuffer
 	w, flags := log.Writer(), log.Flags()
 	log.SetOutput(&buf)
 	log.SetFlags(0)

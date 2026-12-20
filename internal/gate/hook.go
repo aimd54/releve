@@ -43,27 +43,40 @@ func PrepareHooks(dir, self string) error {
 
 // HookMain runs the pre-receive hook: configuration from GATE_*
 // variables, the session from the annotations file, commands on stdin.
-// It returns the exit status; refusals are written to stderr, which git
-// relays to the client.
+// It returns the exit status. A refusal goes to the server's log, then to
+// stderr, which git relays to the client: writing there can end the hook
+// when the client has left.
 func HookMain(stdin io.Reader, stderr io.Writer) int {
 	ctx := context.Background()
-	deny := func(err error) int {
+	c, err := ConfigFromEnv(os.Getenv)
+	if err != nil {
 		fmt.Fprintf(stderr, "gate: %v\n", err)
 		return 1
 	}
-	c, err := ConfigFromEnv(os.Getenv)
-	if err != nil {
-		return deny(err)
-	}
-	s, err := session.Load(c.AnnotationsFile)
-	if err != nil {
-		return deny(err)
+	what := "a push"
+	deny := func(err error) int {
+		logErr := reportRefusal(c, what, strings.TrimPrefix(err.Error(), "gate: "))
+		fmt.Fprintf(stderr, "gate: %v\n", err)
+		if logErr != nil {
+			fmt.Fprintf(stderr, "gate: this refusal is not in the gate's log: %v\n", logErr)
+		}
+		return 1
 	}
 	out, err := runGit(ctx, "", nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return deny(err)
 	}
-	if err := RunPreReceive(ctx, c, s, strings.TrimSpace(string(out)), stdin, stderr); err != nil {
+	gitDir := strings.TrimSpace(string(out))
+	repo, err := c.RepoOf(gitDir)
+	if err != nil {
+		return deny(err)
+	}
+	what = "a push to " + repo
+	s, err := session.Load(c.AnnotationsFile)
+	if err != nil {
+		return deny(err)
+	}
+	if err := RunPreReceive(ctx, c, s, gitDir, stdin, stderr); err != nil {
 		return deny(err)
 	}
 	return 0

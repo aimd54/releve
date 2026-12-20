@@ -581,6 +581,19 @@ refused "a state commit touching another project's path" "$gate/main: paths outs
 refused "a memory push outside releve/<session>" "$gate/releve/other: only refs/heads/releve/$name is accepted" \
   git -C /home/session/memories push origin HEAD:refs/heads/releve/other
 
+# The refusals above are in the gate container's log.
+kc -n "$namespace" logs "$pod" -c gate > "$out/gate.log" 2>&1 || true
+for line in \
+  'gate: refused a push to team/app: "refs/heads/main: only refs/heads/agent/e2e is accepted"' \
+  'gate: refused a push to team/state: "refs/heads/main: paths outside the project team/app: team/other.md"' \
+  'gate: refused a request: "/team/other.git/info/refs: repository not served"'; do
+  if grep -qF "$line" "$out/gate.log"; then
+    pass "the gate's log holds: $line"
+  else
+    bad "the gate's log holds a refusal" "want: $line" "$(tail -n 20 "$out/gate.log")"
+  fi
+done
+
 # The forge itself refuses the account outside agent/: its token pushes
 # agent/direct, and main is refused by the branch rule.
 fgit() {

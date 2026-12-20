@@ -118,6 +118,8 @@ neither set nor check them. Set them before the first session.
   egress is open until then.
 - Keep the API server's audit logs for exec and port-forward, and log DNS
   queries from the sessions' namespace.
+- Keep the sessions' `gate` container logs: each refused push is a line
+  holding `gate: refused`, and the log goes with the pod.
 
 ### What remains open
 

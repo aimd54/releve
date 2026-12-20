@@ -103,6 +103,15 @@ the credential.
 Deletions are refused everywhere, and any other repository gets HTTP
 403.
 
+The gate's container logs each push the hook refuses, the forge's
+refusals included, and each request for another repository, as one line:
+`gate: refused a push to <repository>: "<reason>"`. The session chooses
+the ref and path names in the reason, so it is quoted, and cut past 800
+bytes. The hook reports to the server through a named pipe in the hooks
+directory before it answers the client. Objects that
+`receive.fsckObjects` rejects never reach the hook: the client alone
+sees that reason.
+
 With `forge.githubApp` set, the gate holds a GitHub App's private key
 and mints an installation token per session, limited to the session's
 three repositories and renewed ten minutes before it expires. The app
