@@ -20,6 +20,17 @@
         "proxy": { "$ref": "#/definitions/image" }
       }
     },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/definitions/dnsSubdomain" }
+        }
+      }
+    },
     "forge": {
       "type": "object",
       "additionalProperties": false,

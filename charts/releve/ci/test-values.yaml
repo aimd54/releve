@@ -10,6 +10,10 @@ images:
   gate: registry.internal/releve-gate@sha256:3333333333333333333333333333333333333333333333333333333333333333
   proxy: registry.internal/releve-proxy@sha256:4444444444444444444444444444444444444444444444444444444444444444
 
+imagePullSecrets:
+  - name: registry-credential
+  - name: registry-mirror
+
 forge:
   url: https://forge.internal
   user: releve-agent

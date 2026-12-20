@@ -106,6 +106,35 @@ The last command prints the digest that `images.session.claudeCode`
 takes. Claude Code's own terms apply to the image and to its use; see
 [its legal page](https://code.claude.com/docs/en/legal-and-compliance).
 
+### Pulling from a private registry
+
+When the registry asks for a login, create a Secret holding a credential
+that can only pull, its password or token read here from a file, in the
+namespace the chart is installed in:
+
+```bash
+kubectl -n <namespace> create secret docker-registry registry-credential \
+  --docker-server=registry.internal \
+  --docker-username=<user> \
+  "--docker-password=$(cat registry-token.txt)"
+```
+
+Then name it in the chart's values:
+
+```yaml
+imagePullSecrets:
+  - name: registry-credential
+```
+
+Every session pod and every proxy pod gets the list. Kubernetes adds a
+service account's own pull secrets only to pods that name none, so the
+list has to hold every Secret the images need, including any set on the
+namespace's `default` service account.
+
+A registry credential configured on the nodes, in the container
+runtime's settings, needs no value here, but it lets every namespace
+with pods on those nodes pull the private image.
+
 ## Limits outside the chart
 
 An agent acts on text it did not write, such as issues, dependencies and

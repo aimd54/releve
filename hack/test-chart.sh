@@ -303,6 +303,34 @@ refuse "an app API URL with a space in its path" "apiUrl" 'forge.githubApp={"app
 refuse "an app with state and memory under different owners" "one owner" \
   'forge.githubApp={"appId":"7","installationId":"1"}' 'memory.repository="other/memories"'
 
+# Image pull secrets: on every session pod and every proxy pod, and no
+# field at all when the list is empty.
+session_pods='select(.kind == "SandboxTemplate") | .spec.podTemplate.spec'
+proxy_pods='select(.kind == "Deployment") | .spec.template.spec'
+pull_names='(.imagePullSecrets // [] | map(.name) | join("+"))'
+expect "every session pod names the image pull secrets" \
+  "[$session_pods | $pull_names] | join(\",\")" \
+  "registry-credential+registry-mirror,registry-credential+registry-mirror,registry-credential+registry-mirror"
+expect "every proxy pod names the image pull secrets" \
+  "[$proxy_pods | $pull_names] | join(\",\")" \
+  "registry-credential+registry-mirror,registry-credential+registry-mirror,registry-credential+registry-mirror"
+render --set-json 'imagePullSecrets=[]' > "$out/no-pull-secrets.yaml"
+for kind in session proxy; do
+  pods=${kind}_pods
+  pods=${!pods}
+  got=$(yq ea "[$pods | has(\"imagePullSecrets\")] | join(\",\")" "$out/no-pull-secrets.yaml")
+  if [ "$got" = "false,false,false" ]; then
+    echo "ok   $kind pods have no imagePullSecrets field when the list is empty"
+  else
+    echo "FAIL $kind pods, imagePullSecrets with an empty list: want false,false,false, got $got"
+    fails=$((fails + 1))
+  fi
+done
+refuse "an image pull secret given as a bare name" "at '/imagePullSecrets/0'" \
+  'imagePullSecrets=["registry-credential"]'
+refuse "an image pull secret whose name is not a Secret's" "at '/imagePullSecrets/0/name'" \
+  'imagePullSecrets=[{"name":"Registry_Credential"}]'
+
 # RBAC and the namespace (Task 5).
 role='select(.kind == "Role" and .metadata.name == "releve-session-user")'
 expect "session users create, read and delete claims" \

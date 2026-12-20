@@ -52,6 +52,7 @@ Once:
 | --- | --- |
 | `images.session.claudeCode`, `images.session.opencode` | Session image per agent, by digest; a released chart leaves Claude Code's empty |
 | `images.gate`, `images.proxy` | Push gate and proxy images, by digest |
+| `imagePullSecrets` | Names of the registry Secrets the session and proxy pods pull their images with, created by hand |
 | `forge.url`, `forge.user` | The forge (https) and the sessions' account |
 | `forge.credentialSecret` | Secret and key holding the account's token, or the GitHub App's private key, created by hand |
 | `forge.githubApp` | `appId`, `installationId` and optionally `apiUrl` of a GitHub App, in place of the account's token |
