@@ -30,8 +30,9 @@ push to main is refused.](docs/assets/readme-hero.svg)
   branch, and deleted once its work is pushed.
 - A push gate beside the agent that holds the forge credential and
   forwards only the pushes the session may make.
-- An egress proxy per profile, the session's only way to the internet,
-  with an allowlist of hosts.
+- A network policy that lets a session reach cluster DNS, the forge, the
+  model gateway if its profile uses one, and an egress proxy. The proxy,
+  one per profile, opens the rest of the network by an allowlist of hosts.
 - Work that passes from one session, or one model, to the next through
   the branch and the project's status file, kept by
   [gellee](https://github.com/aimd54/gellee).
@@ -66,7 +67,8 @@ before the first session: they are settings of your forge and cluster.
 Tests on kind cover a session's lifecycle and its security checks, with a
 stub in place of the agent. The workflow releve is designed for, planning
 a change with one model and implementing it with another on the same
-branch, has not been run on a real task yet.
+branch, has been run on one real task: Claude Opus wrote the plan, and
+Qwen implemented it from the status file.
 
 ## Documentation
 

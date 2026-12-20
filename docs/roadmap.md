@@ -13,38 +13,30 @@ Released as v0.1.0 on 2026-12-16.
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
 | Signed releases | v0.1.0 published: images, chart and binaries; also checked on a local registry in CI |
 
-## After the first version
+## What comes next
 
-- Builder profiles, each session with a BuildKit of its own in a
-  builder namespace, created with the claim and deleted at `stop`:
-  denied by default with the session's egress, no network for `RUN`
-  steps unless the profile allows it, no cache shared between
-  sessions, a client certificate per session. A shared builder runs
-  build steps outside the session's network policy and lets sessions
-  reach each other through its cache.
-- Profiles: running containers (sysbox or Kata), virtual machines and
-  KVM (a VM provider, or Kata with nested virtualization), cluster work
-  (credentials and network access to the cluster).
-- Providers: Docker and virtual machines.
-- Dispatch: an A2A endpoint, and a status field naming the next profile.
-- Orchestration by Opus over several sessions.
-- An authenticated route to `opencode serve` for a mobile client; an
-  interface of releve's own if dispatch or other agents need one.
-- The session image pre-installs the toolchain versions the profiles
-  expect, so a warm pod has them before `mise install`.
-- An opencode profile reached through `attach` alone (interface
-  `terminal`).
-- A login for Claude sessions started without a person that keeps
-  Remote Control.
-- gellee: opencode usage in the collector, sessions on the Workers page.
-- Pause and resume, expiry of idle sessions (Agent Sandbox's
-  `shutdownTime`), pushing built images.
-- One forge account per profile, once sessions run unattended or
-  third-party models join; with dispatch's service, per-session tokens
-  minted outside the pod, so the push gate holds no long-lived key.
-- Push gate hardening: reaping the processes git leaves to the gate, which
-  runs as PID 1 of its container. Not measured yet: a mirror's first
-  fetch and disk use on a large repository, and two concurrent pushes to
-  one mirror.
-- Upstream: an opencode harness for kagent once opencode on Qwen is
-  known to work; contributions to Agent Sandbox as needs appear.
+The work is tracked in
+[GitHub issues](https://github.com/aimd54/releve/issues), grouped by
+milestone:
+
+| Milestone | What it holds |
+| --- | --- |
+| [v0.2.0](https://github.com/aimd54/releve/milestone/1) | Fixes and documentation from the first real task |
+| [Push gate hardening](https://github.com/aimd54/releve/milestone/2) | The gate under load, on large repositories, and with the processes git leaves behind |
+| [Profiles](https://github.com/aimd54/releve/milestone/3) | What a session can run: image builds, containers, virtual machines, cluster work, other providers |
+| [Dispatch](https://github.com/aimd54/releve/milestone/4) | Sessions started by a service or another agent |
+| [Session lifecycle](https://github.com/aimd54/releve/milestone/5) | Logins, pause, resume, expiry, and the tools a session starts with |
+
+## Decisions
+
+The decisions behind the first version are in the
+[decision records](adr/README.md). These bind later work and have no
+record yet:
+
+- Each session that builds images gets a BuildKit of its own. A shared
+  builder runs build steps outside the session's network policy and lets
+  sessions reach each other through its cache.
+- Profiles share one forge account until sessions run unattended or
+  third-party models join; each profile then gets its own.
+- With dispatch, tokens are minted per session outside the pod, so the
+  push gate holds no long-lived key.

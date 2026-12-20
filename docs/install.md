@@ -22,6 +22,34 @@ not.
 - Helm, and `kubectl` on every machine that runs the tool.
 - [cosign](https://github.com/sigstore/cosign), to verify a release.
 
+## Agent Sandbox
+
+Install the `sandbox-with-extensions.yaml` asset of an Agent Sandbox
+release:
+
+```bash
+kubectl apply --server-side -f \
+  https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.13/sandbox-with-extensions.yaml
+```
+
+The manifests in that repository's `k8s/` directory name their image with
+a `ko://` placeholder, which a cluster cannot pull. Its Helm chart copies
+`image.tag` into a label, so a tag that carries a digest is refused; to
+pin the controller by digest, edit the image in the release asset.
+
+Check that the extensions are there:
+
+```bash
+kubectl get crd \
+  sandboxclaims.extensions.agents.x-k8s.io \
+  sandboxtemplates.extensions.agents.x-k8s.io \
+  sandboxwarmpools.extensions.agents.x-k8s.io
+kubectl -n agent-sandbox-system rollout status \
+  deployment/agent-sandbox-controller
+```
+
+The first command lists three definitions, and fails if one is missing.
+
 ## The command-line tool
 
 Archives are published for Linux (amd64, arm64) and macOS (arm64):
@@ -116,10 +144,31 @@ neither set nor check them. Set them before the first session.
 - **Check that the network plugin covers a new pod from its start.**
   Some apply a policy a few seconds after the pod is ready, and its
   egress is open until then.
-- Keep the API server's audit logs for exec and port-forward, and log DNS
-  queries from the sessions' namespace.
+- **Record exec, attach and port-forward in the API server's audit log**,
+  with [the rule below](#the-audit-rule).
+- Log DNS queries from the sessions' namespace.
 - Keep the sessions' `gate` container logs: each refused push is a line
   holding `gate: refused`, and the log goes with the pod.
+
+#### The audit rule
+
+In the API server's audit policy, the first rule that matches a request
+applies. Put this one before any rule that drops reads:
+
+```yaml
+- level: Metadata
+  resources:
+    - group: ""
+      resources: [pods/exec, pods/attach, pods/portforward]
+```
+
+It names no verb on purpose: over a websocket, these requests are
+recorded with the verb `get`, so a rule limited to `create` misses them,
+and an earlier rule that drops `get` hides them.
+
+Set how long the log is kept in days, with `--audit-log-maxage`. With
+`--audit-log-maxbackup`, a limit on the number of files, a busy API
+server can rotate a session's entries away within hours.
 
 ### What remains open
 
@@ -207,6 +256,31 @@ profiles:
     egress: [proxy.golang.org, sum.golang.org]
 ```
 
+`forge.egress` holds NetworkPolicy egress rules, added to the policy of
+every session pod. The example is a forge outside the cluster, by
+address. For a forge inside the cluster, select the pods that answer its
+https address, and the port their container listens on:
+
+```yaml
+forge:
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-controller
+      ports:
+        - protocol: TCP
+          port: 8443
+```
+
+When `forge.url` goes through an ingress controller, those are the
+controller's pods; otherwise they are the forge's own. Network plugins
+commonly apply a policy after a Service's address is translated to a
+pod's, so a rule on the Service's address or port may match nothing.
+
 The other images need no value: a released chart names them by digest.
 Every value is described in
 [the chart's README](../charts/releve/README.md#values). Then install:
@@ -255,5 +329,16 @@ kubectl -n <namespace> get sandboxtemplates,sandboxwarmpools,pods
 ```
 
 lists a template and a warm pool per profile, its proxy, and its warm
-pods. From a checkout on a pushed `agent/<topic>` branch,
+pods. In each warm pool's line, `READY` equals `DESIRED` once its pods
+have started. If it does not, read the namespace's events:
+
+```bash
+kubectl -n <namespace> events
+```
+
+Read them early: by default, Agent Sandbox replaces a scheduled pod that
+is not ready after 5 minutes, so the pod an event names may be gone, and
+a pool that never fills can look like one that is still starting.
+
+From a checkout on a pushed `agent/<topic>` branch,
 `releve -n <namespace> start --profile <profile>` then claims a session.

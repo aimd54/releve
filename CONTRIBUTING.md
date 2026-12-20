@@ -60,5 +60,5 @@ A decision that binds more than one component or a public interface, is
 costly to reverse, or departs from an upstream default gets an ADR in
 `docs/adr/`, with a line in its index. A record is for a decision a
 reader would otherwise undo without knowing what breaks; what a version
-includes, and what waits for a later one, belongs in
-`docs/roadmap.md`.
+includes, and what waits for a later one, belongs in the GitHub issues
+and their milestones, which `docs/roadmap.md` lists.

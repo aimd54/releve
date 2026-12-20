@@ -5,7 +5,7 @@
 | Profile | Helm values | Names the agent, the model endpoint, the image, resources, secrets, the interface and the egress allowlist |
 | Session image | Signed OCI image | A base (git, tmux, mise, gellee) and one layer per agent |
 | Push gate | Container in the session pod, its own image | Holds the forge credential and serves git on localhost, forwarding only the fetches and pushes the session may make |
-| Egress proxy | Smokescreen, one Deployment per profile in the session namespace | HTTP CONNECT with the profile's host allowlist, the sessions' only way to the internet |
+| Egress proxy | Smokescreen, one Deployment per profile in the session namespace | HTTP CONNECT with the profile's host allowlist, the sessions' way to every host but the forge and the model gateway |
 | `session-init` | Program in the image, the container's entrypoint | Waits for the claim's annotations, prepares the workspace, runs gellee's session start, starts the agent and its interface in tmux |
 | Chart | Helm chart | Renders each profile into an Agent Sandbox `SandboxTemplate` with its network policy, and a `SandboxWarmPool` |
 | CLI | Go binary, `releve` | `start`, `list`, `login`, `attach`, `open`, `stop`, through kubectl and the user's kubectl configuration |
