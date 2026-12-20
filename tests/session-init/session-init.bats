@@ -238,3 +238,18 @@ setup() {
   [ "$(store show releve/s1:team/app/learned.md)" = learned ]
   [ "$(store rev-parse main)" = "$main" ]
 }
+
+@test "gellee collect, as /handoff runs it, leaves the state repository to the project's own files" {
+  main=$(fixture_git -C "$GATE/team/state.git" rev-parse main)
+  annotate
+  login
+  start_init
+  wait_for 30 agent_started
+  mapfile -t agent_env < <(sed -n 's/^env: \(GELLEE_\)/\1/p' "$RELEVE_STUB_LOG")
+  (cd "$WS" && env "${agent_env[@]}" gellee collect)
+  printf 'notes\n' >"$WS/notes.private.md"
+  out=$(cd "$WS" && session-init flush)
+  [ "$(printf '%s' "$out" | jq -r '.gellee.state.delivered')" = true ]
+  [ "$(fixture_git -C "$GATE/team/state.git" diff --name-only "$main" main)" = private/team/app/notes.private.md ]
+  [ "$(jq -r '.env.GELLEE_COLLECT' "$HOME/.claude/settings.json")" = off ]
+}

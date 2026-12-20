@@ -618,13 +618,27 @@ file state team/lib.md 'another session
 code=$(api GET /repos/team/state/branches/main)
 moved=$(jq -r .commit.id "$out/api.json")
 [ "$code" = 200 ] && [ "$moved" != "$base" ] || fail "the forge's state moves on" "HTTP $code, $moved, base $base"
+# /handoff runs gellee collect in the agent's environment; files it
+# committed would be outside the project's paths, and the gate would
+# refuse the state that stop delivers. collect needs Claude's transcripts
+# directory, which the stub agent does not create.
+# shellcheck disable=SC2016 # expanded by the container's shell
+if ! xc bash -c 'for p in /proc/[0-9]*; do
+    [ "$(cat "$p/comm" 2> /dev/null)" = opencode ] || continue
+    mapfile -d "" -t e < "$p/environ"
+    mkdir -p "$HOME/.claude/projects"
+    cd "$1" && exec env -i "${e[@]}" gellee collect
+  done
+  echo "no opencode process"; exit 1' bash "$ws" > "$out/collect.log" 2>&1; then
+  fail "gellee collect in the agent's environment" "$(cat "$out/collect.log")"
+fi
 if ! rel stop > "$out/stop2.log" 2>&1; then
   fail "releve stop once the work is pushed" "$(cat "$out/stop2.log")"
 fi
 grep -q '^delivered: ' "$out/stop2.log" || fail "releve stop delivers memories and private files" "$(cat "$out/stop2.log")"
 code=$(api GET "/repos/team/memories/branches/releve%2F$name")
 [ "$code" = 200 ] || fail "the memory store holds releve/$name" "HTTP $code"
-pass "releve stop delivered: the memory store holds releve/$name"
+pass "releve stop delivered after gellee collect: the memory store holds releve/$name"
 code=$(api GET /repos/team/state/branches/main)
 tip=$(jq -r .commit.id "$out/api.json")
 subject=$(jq -r '.commit.message | split("\n")[0]' "$out/api.json")

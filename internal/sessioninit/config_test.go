@@ -153,6 +153,7 @@ func TestGelleeEnv(t *testing.T) {
 	c := Config{Home: "/home/session", StateRepo: "team/state", MemoryRepo: "team/memories"}
 	want := []string{
 		"GELLEE_STATE=/home/session/state", "GELLEE_PROJECTS_ROOT=/home/session/projects",
+		"GELLEE_COLLECT=off",
 		"GELLEE_MEMORIES=/home/session/memories", "GELLEE_MEMORIES_BRANCH=releve/app-x-0123abcd",
 		"GELLEE_MACHINE=releve-app-x-0123abcd",
 	}
@@ -160,7 +161,7 @@ func TestGelleeEnv(t *testing.T) {
 		t.Errorf("with a store: %q", got)
 	}
 	c.MemoryRepo = ""
-	if got := c.GelleeEnv(s); !slices.Equal(got, want[:2]) {
+	if got := c.GelleeEnv(s); !slices.Equal(got, want[:3]) {
 		t.Errorf("without a store: %q", got)
 	}
 	c.StateRepo = ""

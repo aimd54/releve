@@ -225,14 +225,15 @@ func MemoryBranch(s session.Session) string { return "releve/" + s.Name }
 // the same machine.
 func Machine(s session.Session) string { return "releve-" + s.Name }
 
-// GelleeEnv is gellee's environment for s: the state repository and the
-// projects root, and with a memory store its checkout, branch and
+// GelleeEnv is gellee's environment for s: the state repository, the
+// projects root and the collector turned off, since the push gate refuses
+// the files it commits; and with a memory store its checkout, branch and
 // machine. It is empty without a state repository.
 func (c Config) GelleeEnv(s session.Session) []string {
 	if c.StateRepo == "" {
 		return nil
 	}
-	env := []string{"GELLEE_STATE=" + c.StateDir(), "GELLEE_PROJECTS_ROOT=" + c.ProjectsRoot()}
+	env := []string{"GELLEE_STATE=" + c.StateDir(), "GELLEE_PROJECTS_ROOT=" + c.ProjectsRoot(), "GELLEE_COLLECT=off"}
 	if c.MemoryRepo != "" {
 		env = append(env, "GELLEE_MEMORIES="+c.MemoryDir(), "GELLEE_MEMORIES_BRANCH="+MemoryBranch(s),
 			"GELLEE_MACHINE="+Machine(s))

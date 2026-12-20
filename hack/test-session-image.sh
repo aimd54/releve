@@ -33,11 +33,9 @@ for image in "$claude_image" "$opencode_image"; do
   version=$(run "$image" mise --version)
   case $version in *2026.12.5*) ;; *) fail "$image has mise $version, want 2026.12.5" ;; esac
   run "$image" test -f /opt/gellee/skills/handoff/SKILL.md || fail "$image lacks gellee's /handoff skill"
-  out=$(run "$image" gellee flush 2>&1 || true)
-  case $out in
-  *"GELLEE_STATE is required"*) ;;
-  *) fail "$image: gellee has no flush, want v0.4.0: $out" ;;
-  esac
+  out=$(run "$image" env GELLEE_COLLECT=off gellee collect 2>&1 || true)
+  [ "$out" = "collect: turned off by GELLEE_COLLECT" ] ||
+    fail "$image: gellee collect does not read GELLEE_COLLECT, want v0.5.0: $out"
   run "$image" test -f /opt/gellee/opencode/gellee-status.ts || fail "$image lacks gellee's opencode plugin"
   for part in releve gellee mise; do
     run "$image" test -s "/usr/share/licenses/$part/LICENSE" || fail "$image lacks the licence of $part"
@@ -63,4 +61,4 @@ cfg=$(dirname "$0")/../internal/sessioninit/testdata/opencode.jsonc
 models=$(docker run --rm -i --network none -e OPENCODE_DISABLE_MODELS_FETCH=1 --entrypoint sh "$opencode_image" -c \
   'mkdir -p ~/.config/opencode && cat >~/.config/opencode/opencode.jsonc && opencode models --standalone' <"$cfg") || fail "opencode models failed: $models"
 [ "$models" = releve/default ] || fail "opencode offers models outside the gateway: $models"
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise, gellee v0.4.0 and its opencode plugin"
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise, gellee v0.5.0 and its opencode plugin"

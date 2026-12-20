@@ -155,6 +155,11 @@ every start of the pod it:
 
 On SIGTERM or SIGINT it stops tmux and exits 0.
 
+With a state repository, the agent's environment sets
+`GELLEE_COLLECT=off`. `/handoff` runs `gellee collect`, which commits
+usage and git summaries to the state repository, outside the paths the
+push gate accepts for the project; turned off, it writes nothing.
+
 `session-init flush`, which `releve stop` runs, delivers the memories to
 `releve/<session>` and the private files to the state repository. Both
 `gellee memories adopt` and `gellee flush` are given the store, the

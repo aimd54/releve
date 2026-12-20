@@ -7,7 +7,7 @@ Released as v0.1.0 on 2026-12-16.
 | Part | State |
 | --- | --- |
 | Push gate | built and tested |
-| Session image and `session-init` | built and tested, with gellee v0.4.0: the memory store and opencode's status at session start |
+| Session image and `session-init` | built and tested, with gellee v0.5.0: the memory store and opencode's status at session start |
 | Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
 | Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
