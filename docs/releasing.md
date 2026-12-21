@@ -40,7 +40,17 @@ published, [ADR 0008](adr/0008-claude-code-image-not-published.md).
 
 3. Watch the run of `release.yml` for the tag until the release is
    published.
-4. After the first release only: the GHCR packages `releve-gate`,
+4. If the release needs notes beyond the changelog goreleaser generates,
+   add them once the release is published. `--notes-file` replaces the
+   whole text, so put the new notes above the published changelog:
+
+   ```sh
+   gh release view v0.1.0 --json body --jq .body > changelog.md
+   cat notes.md changelog.md > release-notes.md
+   gh release edit v0.1.0 --notes-file release-notes.md
+   ```
+
+5. After the first release only: the GHCR packages `releve-gate`,
    `releve-proxy`, `releve-session-opencode` and `charts/releve` are
    created private. Make each one public in its package settings.
 
