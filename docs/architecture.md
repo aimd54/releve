@@ -168,6 +168,20 @@ every start of the pod it:
 
 On SIGTERM or SIGINT it stops tmux and exits 0.
 
+`session-init` writes `~/.claude.json` at steps 5 and 7, while
+`claude auth login` may be writing it: `start` runs the login as soon
+as the session container runs, and the login saves the file both
+before and after it writes the credentials file that step 7 waits for,
+the account's roles among the later saves. Claude Code saves the file
+under a lock, the directory `~/.claude.json.lock` made with `mkdir`: it
+reads the file again under the lock, applies its change, writes a
+temporary file and renames it over `~/.claude.json`. A lock older than
+10 seconds counts as abandoned, and its holder touches it every 5
+seconds. `session-init` takes the same lock for its own read, change
+and rename, so neither process writes over a change the other made
+between its read and its rename. It waits up to 30 seconds for the
+lock and takes over one that is abandoned.
+
 With a state repository, the agent's environment sets
 `GELLEE_COLLECT=off`. `/handoff` runs `gellee collect`, which commits
 usage and git summaries to the state repository, outside the paths the

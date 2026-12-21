@@ -17,10 +17,11 @@ import (
 	"github.com/aimd54/releve/internal/session"
 )
 
-// SetupClaude writes Claude Code's first-run state and, when gellee has
-// a state repository, gellee's hooks, variables and /handoff skill.
+// SetupClaude writes Claude Code's first-run state, under Claude Code's
+// own lock on ~/.claude.json, and, when gellee has a state repository,
+// gellee's hooks, variables and /handoff skill.
 func SetupClaude(c Config, s session.Session, ws string) error {
-	err := updateFile(filepath.Join(c.Home, ".claude.json"), func(b []byte) ([]byte, error) {
+	err := updateLocked(filepath.Join(c.Home, ".claude.json"), func(b []byte) ([]byte, error) {
 		return ClaudeState(b, ws)
 	})
 	if err != nil || c.StateRepo == "" {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/aimd54/releve/internal/session"
 )
@@ -160,5 +161,101 @@ func TestSetupOpencodeRefusesACorruptPassword(t *testing.T) {
 	}
 	if _, err := SetupOpencode(c); err == nil {
 		t.Error("no error")
+	}
+}
+
+// claudeSave does what Claude Code does to save ~/.claude.json once it
+// holds its lock and has read the file: it adds key to what it read,
+// renames the result over the file and releases the lock.
+func claudeSave(t *testing.T, state string, read []byte, key string) {
+	t.Helper()
+	m := decode(t, read)
+	m[key] = map[string]any{"accountUuid": "a1"}
+	out, err := marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(state, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(state + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetupClaudeWaitsForClaudeCodesLock(t *testing.T) {
+	c := Config{Home: t.TempDir()}
+	state := filepath.Join(c.Home, ".claude.json")
+	if err := os.WriteFile(state, []byte(`{"numStartups": 1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Claude Code takes its lock and reads the file under it.
+	if err := os.Mkdir(state+".lock", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	read, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- SetupClaude(c, session.Session{Name: "s1"}, ws) }()
+	select {
+	case err := <-done:
+		done <- err
+	case <-time.After(500 * time.Millisecond):
+	}
+	claudeSave(t, state, read, "oauthAccount")
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	m := readJSON(t, state)
+	if at(m, "oauthAccount", "accountUuid") != "a1" {
+		t.Errorf("Claude Code's save lost: %v", m)
+	}
+	if at(m, "hasCompletedOnboarding") != true || at(m, "projects", ws, "hasTrustDialogAccepted") != true {
+		t.Errorf("first-run state lost: %v", m)
+	}
+	if _, err := os.Stat(state + ".lock"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("lock left behind: %v", err)
+	}
+}
+
+func TestSetupClaudeTakesOverAStaleLock(t *testing.T) {
+	c := Config{Home: t.TempDir()}
+	lock := filepath.Join(c.Home, ".claude.json.lock")
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err != nil {
+		t.Fatal(err)
+	}
+	if m := readJSON(t, filepath.Join(c.Home, ".claude.json")); at(m, "hasCompletedOnboarding") != true {
+		t.Errorf("first-run state not written: %v", m)
+	}
+	if _, err := os.Stat(lock); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("lock left behind: %v", err)
+	}
+}
+
+func TestSetupClaudeGivesUpOnAHeldLock(t *testing.T) {
+	defer func(d time.Duration) { lockWait = d }(lockWait)
+	lockWait = 200 * time.Millisecond
+	c := Config{Home: t.TempDir()}
+	lock := filepath.Join(c.Home, ".claude.json.lock")
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetupClaude(c, session.Session{Name: "s1"}, ws); err == nil {
+		t.Fatal("no error while Claude Code holds the lock")
+	}
+	if _, err := os.Stat(filepath.Join(c.Home, ".claude.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("~/.claude.json written under another holder's lock: %v", err)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("another holder's lock removed: %v", err)
 	}
 }
