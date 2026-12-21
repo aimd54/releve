@@ -22,6 +22,7 @@ setup_session() {
   : >"$RELEVE_STUB_LOG"
   export PATH=$BATS_TEST_DIRNAME/stubs:$PATH
   GATE=$BATS_TEST_TMPDIR/gate
+  # shellcheck disable=SC2034 # read by session-init.bats
   WS=$HOME/projects/team/app
   export RELEVE_GATE_URL=file://$GATE
   export RELEVE_FORGE_URL=https://forge.invalid
@@ -113,6 +114,7 @@ start_init() {
 stop_init() {
   kill -TERM "$INIT_PID"
   INIT_STATUS=0
+  # shellcheck disable=SC2034 # read by session-init.bats
   wait "$INIT_PID" || INIT_STATUS=$?
   INIT_PID=
 }

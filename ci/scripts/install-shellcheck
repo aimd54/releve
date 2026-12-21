@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Copyright The releve Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Installs one fixed release of shellcheck, checked against its published
+# digest, into ~/.local/bin, and puts that directory on the path of the
+# steps that follow. The version matches the pin in mise.toml.
+set -euo pipefail
+
+version=0.11.0
+case "$(uname -m)" in
+  x86_64) arch=x86_64 sum=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 ;;
+  aarch64) arch=aarch64 sum=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588 ;;
+  *) echo "no shellcheck release is pinned for $(uname -m)" >&2; exit 1 ;;
+esac
+
+dir="$HOME/.local/bin"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$dir"
+curl -fsSL -o "$tmp/shellcheck.tar.xz" \
+  "https://github.com/koalaman/shellcheck/releases/download/v$version/shellcheck-v$version.linux.$arch.tar.xz"
+echo "$sum  $tmp/shellcheck.tar.xz" | sha256sum -c -
+tar -xJf "$tmp/shellcheck.tar.xz" -C "$tmp" "shellcheck-v$version/shellcheck"
+install -m 0755 "$tmp/shellcheck-v$version/shellcheck" "$dir/shellcheck"
+"$dir/shellcheck" --version
+
+if [ -n "${GITHUB_PATH:-}" ]; then
+  echo "$dir" >> "$GITHUB_PATH"
+fi

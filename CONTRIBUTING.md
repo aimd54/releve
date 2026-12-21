@@ -28,7 +28,7 @@
 ## Building and testing
 
 - `make check` runs every gate: formatting, vet, lint, tidiness, the
-  Go tests and the Markdown lint.
+  Go tests, the Markdown lint and shellcheck.
 - `make test-public-gate` checks which sign-offs the publication gate
   accepts; it needs gitleaks from `mise.toml`, and is part of
   `make check`.

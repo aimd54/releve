@@ -471,6 +471,7 @@ proxied() {
   shift 2
   got=$(probe "$@")
   # want is a pattern: unquoted on purpose.
+  # shellcheck disable=SC2254
   case $got in
     $want) pass "$desc" ;;
     *) bad "$desc" "netprobe $*: got $got, want $want" ;;

@@ -133,6 +133,10 @@ jobs:
           # The binary is already on PATH, from the cache or the step above.
           install-mode: none
           version: ${{ env.GOLANGCI_LINT_VERSION }}
+      - name: Install shellcheck
+        run: ci/scripts/install-shellcheck
+      - name: Run shellcheck on the shell scripts
+        run: make shellcheck
 
   test:
     name: Test

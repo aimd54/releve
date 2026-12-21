@@ -18,6 +18,19 @@ hooks: ## Run the publication gate before every push to the public repository
 lint-docs: ## Lint the Markdown files
 	markdownlint-cli2 "**/*.md"
 
+# The shell scripts: the tests' drivers, CI's scripts and hooks, and
+# session-init's bats tests with their helpers and stubs.
+SHELL_SCRIPTS = 'hack/*.sh' ci/public-gate 'ci/hooks/*' 'ci/scripts/*' \
+  'tests/session-init/*.bash' 'tests/session-init/*.bats' 'tests/session-init/stubs/*'
+
+.PHONY: shellcheck
+shellcheck: ## Run shellcheck on the shell scripts
+	@files=$$(git ls-files $(SHELL_SCRIPTS)); \
+	  if [ -z "$$files" ]; then echo "no shell scripts matched"; exit 1; fi; \
+	  echo "shellcheck $$(shellcheck --version | sed -n 's/^version: //p') on:"; \
+	  printf '  %s\n' $$files; \
+	  shellcheck $$files
+
 .PHONY: fmt-check
 fmt-check: ## Fail if any Go file needs gofmt
 	@out=$$(gofmt -l $$(git ls-files '*.go')); if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
@@ -105,4 +118,4 @@ test-release: ## The release on a local registry: signed images with an SBOM, th
 	hack/test-release.sh
 
 .PHONY: check
-check: fmt-check vet lint tidy-check test test-public-gate test-chart lint-docs ## Every local gate; CI runs the same
+check: fmt-check vet lint tidy-check test test-public-gate test-chart lint-docs shellcheck ## Every local gate; CI runs the same
