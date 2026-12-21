@@ -4,7 +4,8 @@
 
 Released as v0.1.0 on 2026-12-16. v0.2.0, on 2026-12-21, holds the fixes
 and documentation from the first real task, and was checked with real
-agents on an installation upgraded from v0.1.0.
+agents on an installation upgraded from v0.1.0. v0.2.1, on the same day,
+makes `releve open` wait for a session that is still starting.
 
 | Part | State |
 | --- | --- |
@@ -13,7 +14,7 @@ agents on an installation upgraded from v0.1.0.
 | Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
 | Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
-| Signed releases | v0.2.0 published: images, chart and binaries; also checked on a local registry in CI |
+| Signed releases | v0.2.1 published: images, chart and binaries; also checked on a local registry in CI |
 
 ## What comes next
 
