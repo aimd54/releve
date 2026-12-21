@@ -80,6 +80,7 @@ make_gate() {
 tools_branch() {
   local work=$BATS_TEST_TMPDIR/fixture/app
   fixture_git -C "$work" checkout -q -b agent/tools main
+  mkdir -p "$(dirname "$work/$1")"
   printf '%s\n' "$2" >"$work/$1"
   fixture_git -C "$work" add "$1"
   fixture_git -C "$work" commit -q -m tools

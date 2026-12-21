@@ -128,6 +128,92 @@ func TestInstallTools(t *testing.T) {
 	}
 }
 
+// TestInstallToolsFromEveryProjectConfigPath runs InstallTools against a
+// stub mise for each project configuration path mise reads, and checks
+// that the stub trusted that file and installed in the workspace.
+func TestInstallToolsFromEveryProjectConfigPath(t *testing.T) {
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "mise"), "#!/bin/sh\nprintf '%s | %s\\n' \"$*\" \"$PWD\" >>\"$STUB_LOG\"\n")
+	if err := os.Chmod(filepath.Join(bin, "mise"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, name := range []string{
+		".tool-versions",
+		".config/mise/conf.d/node.toml",
+		".config/mise/conf.d/web/mise.toml",
+		".config/mise/config.toml",
+		".config/mise/mise.toml",
+		".config/mise.toml",
+		".mise/conf.d/node.toml",
+		".mise/conf.d/web/mise.toml",
+		".mise/config.toml",
+		"mise/conf.d/node.toml",
+		"mise/conf.d/web/mise.toml",
+		"mise/config.toml",
+		"mise.toml",
+		".mise.toml",
+		".config/mise/conf.d/node.local.toml",
+		".config/mise/conf.d/web/mise.local.toml",
+		".config/mise/config.local.toml",
+		".config/mise/mise.local.toml",
+		".config/mise.local.toml",
+		".mise/conf.d/web/mise.local.toml",
+		".mise/config.local.toml",
+		"mise/conf.d/web/mise.local.toml",
+		"mise/config.local.toml",
+		"mise.local.toml",
+		".mise.local.toml",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ws := t.TempDir()
+			log := filepath.Join(t.TempDir(), "log")
+			t.Setenv("STUB_LOG", log)
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(ws, name)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(ws, name), "[tools]\n")
+			if err := InstallTools(context.Background(), ws); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("trust %s | %s\ninstall | %s\n", filepath.Join(ws, name), ws, ws)
+			if got, err := os.ReadFile(log); err != nil || string(got) != want {
+				t.Errorf("mise calls = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
+// TestInstallToolsTrustsEachConfigFile checks that a workspace with
+// several configuration files gets each trusted once and one install.
+func TestInstallToolsTrustsEachConfigFile(t *testing.T) {
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "mise"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$STUB_LOG\"\n")
+	if err := os.Chmod(filepath.Join(bin, "mise"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ws := t.TempDir()
+	log := filepath.Join(t.TempDir(), "log")
+	t.Setenv("STUB_LOG", log)
+	for _, name := range []string{"mise.toml", "mise/conf.d/web/mise.toml", "mise/conf.d/node.local.toml"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(ws, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(ws, name), "[tools]\n")
+	}
+	if err := InstallTools(context.Background(), ws); err != nil {
+		t.Fatal(err)
+	}
+	want := "trust " + filepath.Join(ws, "mise/conf.d/node.local.toml") + "\n" +
+		"trust " + filepath.Join(ws, "mise/conf.d/web/mise.toml") + "\n" +
+		"trust " + filepath.Join(ws, "mise.toml") + "\n" +
+		"install\n"
+	if got := readFile(t, log); got != want {
+		t.Errorf("mise calls = %q, want %q", got, want)
+	}
+}
+
 func TestRunReturnsNilWhenCancelledWhileWaiting(t *testing.T) {
 	c := Config{Home: t.TempDir(), AnnotationsFile: filepath.Join(t.TempDir(), "annotations"), Poll: 10 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())

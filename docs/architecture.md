@@ -150,8 +150,12 @@ every start of the pod it:
    gateway and never outside it; then the same skill, gellee's plugin that adds the project's status to every
    request, and a server password generated once, in
    `~/.config/releve/opencode-password`;
-6. runs `mise install` when the project has a `mise.toml`, a
-   `.mise.toml` or a `.tool-versions` at its root;
+6. runs `mise install` when the project has any configuration file
+   mise reads from its root: a `.tool-versions`, a `mise.toml` or
+   `.mise.toml`, a `.config/mise.toml`, a `.config/mise/mise.toml`, a
+   `config.toml` in `.config/mise/`, `.mise/` or `mise/`, a file in
+   one of their `conf.d/` directories, or the `.local.toml` form of any
+   of these. It trusts each file it finds first;
 7. for Claude Code, waits for a login, then continues the workspace's
    last conversation if there is one;
 8. starts the agent in the tmux session `releve`, and exits with an

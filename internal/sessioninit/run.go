@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,29 +142,65 @@ func WaitLogin(ctx context.Context, c Config, logf func(string, ...any)) error {
 	}
 }
 
-// miseFiles are the configuration files, at the workspace's root, that
-// make a project one mise installs tools for.
-var miseFiles = []string{"mise.toml", ".mise.toml", ".tool-versions"}
+// miseFiles are the project configuration paths, relative to the
+// workspace's root, that mise reads by default, in mise's order; the
+// conf.d entries are glob patterns.
+var miseFiles = []string{
+	".tool-versions",
+	".config/mise/conf.d/*.toml",
+	".config/mise/conf.d/*/mise.toml",
+	".config/mise/config.toml",
+	".config/mise/mise.toml",
+	".config/mise.toml",
+	".mise/conf.d/*.toml",
+	".mise/conf.d/*/mise.toml",
+	".mise/config.toml",
+	"mise/conf.d/*.toml",
+	"mise/conf.d/*/mise.toml",
+	"mise/config.toml",
+	"mise.toml",
+	".mise.toml",
+	".config/mise/conf.d/*/mise.local.toml",
+	".config/mise/config.local.toml",
+	".config/mise/mise.local.toml",
+	".config/mise.local.toml",
+	".mise/conf.d/*/mise.local.toml",
+	".mise/config.local.toml",
+	"mise/conf.d/*/mise.local.toml",
+	"mise/config.local.toml",
+	"mise.local.toml",
+	".mise.local.toml",
+}
 
 // InstallTools runs mise install in a workspace that has one of
-// miseFiles, once mise trusts it. Trusting one file trusts the
-// workspace's other mise files.
+// miseFiles, once mise trusts each file found, in miseFiles' order.
 func InstallTools(ctx context.Context, ws string) error {
-	var file string
+	var files []string
 	for _, name := range miseFiles {
-		_, err := os.Stat(filepath.Join(ws, name))
-		if err == nil {
-			file = filepath.Join(ws, name)
-			break
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		matches, err := fs.Glob(os.DirFS(ws), name)
+		if err != nil {
 			return fmt.Errorf("sessioninit: %w", err)
 		}
+		if !strings.Contains(name, "*") {
+			// fs.Glob drops errors other than a bad pattern.
+			if _, err := os.Stat(filepath.Join(ws, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("sessioninit: %w", err)
+			}
+		}
+		for _, m := range matches {
+			if f := filepath.Join(ws, m); !slices.Contains(files, f) {
+				files = append(files, f)
+			}
+		}
 	}
-	if file == "" {
+	if len(files) == 0 {
 		return nil
 	}
-	for _, args := range [][]string{{"trust", file}, {"install"}} {
+	calls := make([][]string, 0, len(files)+1)
+	for _, f := range files {
+		calls = append(calls, []string{"trust", f})
+	}
+	for _, args := range append(calls, []string{"install"}) {
 		cmd := exec.CommandContext(ctx, "mise", args...) //nolint:gosec // an argument vector built here, no shell
 		cmd.Dir = ws
 		if out, err := cmd.CombinedOutput(); err != nil {

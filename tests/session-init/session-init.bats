@@ -137,6 +137,33 @@ setup() {
   [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.tool-versions" "$WS" install "$WS")" ]
 }
 
+@test "installs the project's tools from a .config/mise.toml" {
+  tools_branch .config/mise.toml '[tools]'
+  annotate agent/tools
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.config/mise.toml" "$WS" install "$WS")" ]
+}
+
+@test "installs the project's tools from a mise/config.toml" {
+  tools_branch mise/config.toml '[tools]'
+  annotate agent/tools
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/mise/config.toml" "$WS" install "$WS")" ]
+}
+
+@test "installs the project's tools from a .mise/conf.d/node.toml" {
+  tools_branch .mise/conf.d/node.toml '[tools]'
+  annotate agent/tools
+  login
+  start_init
+  wait_for 30 agent_started
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.mise/conf.d/node.toml" "$WS" install "$WS")" ]
+}
+
 @test "does not run mise in a project without a mise configuration" {
   annotate agent/new
   login
