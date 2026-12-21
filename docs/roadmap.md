@@ -2,7 +2,9 @@
 
 ## First version
 
-Released as v0.1.0 on 2026-12-16.
+Released as v0.1.0 on 2026-12-16. v0.2.0, on 2026-12-21, holds the fixes
+and documentation from the first real task, and was checked with real
+agents on an installation upgraded from v0.1.0.
 
 | Part | State |
 | --- | --- |
@@ -11,7 +13,7 @@ Released as v0.1.0 on 2026-12-16.
 | Chart and egress proxy | rendered and checked, with the proxy's image; sessions run on kind in the end to end test |
 | Command-line tool | built and tested against a fake kubectl, and against kind in the end to end test |
 | End to end on kind | built and tested in CI: the lifecycle, and the security checks of the gate, the network, the credentials and the Role |
-| Signed releases | v0.1.0 published: images, chart and binaries; also checked on a local registry in CI |
+| Signed releases | v0.2.0 published: images, chart and binaries; also checked on a local registry in CI |
 
 ## What comes next
 
@@ -21,7 +23,6 @@ milestone:
 
 | Milestone | What it holds |
 | --- | --- |
-| [v0.2.0](https://github.com/aimd54/releve/milestone/1) | Fixes and documentation from the first real task |
 | [Push gate hardening](https://github.com/aimd54/releve/milestone/2) | The gate under load, on large repositories, and with the processes git leaves behind |
 | [Profiles](https://github.com/aimd54/releve/milestone/3) | What a session can run: image builds, containers, virtual machines, cluster work, other providers |
 | [Dispatch](https://github.com/aimd54/releve/milestone/4) | Sessions started by a service or another agent |
