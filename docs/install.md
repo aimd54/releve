@@ -206,6 +206,15 @@ server can rotate a session's entries away within hours.
   content.
 - Cluster DNS answers sessions for every namespace's services and
   forwards other names, so queries can carry data out.
+- The agent can connect to whatever `forge.egress` allows, without going
+  through the push gate or the proxy. A network policy covers the whole
+  pod, and the gate runs in the session's pod. The agent does not hold
+  the forge account's credential, but it reaches what the forge serves
+  without one and can sign in with any other credential it obtains, so
+  it can send data there. Behind a shared ingress controller, the same
+  holds for every site the controller serves. Neither the gate nor the
+  proxy logs these connections. [The chart](#the-chart) says how to
+  narrow the rule.
 - `stop` logs Claude out, but whether that revokes the login on
   Anthropic's side is unverified. If a login may have been copied, or a
   session is logged out unexpectedly, revoke the login from the Claude
@@ -309,6 +318,13 @@ When `forge.url` goes through an ingress controller, those are the
 controller's pods; otherwise they are the forge's own. Network plugins
 commonly apply a policy after a Service's address is translated to a
 pod's, so a rule on the Service's address or port may match nothing.
+
+Keep these rules as narrow as the forge allows, since the agent can use
+them too: name the forge's https port, and its own addresses or pods
+only. A rule that selects a shared ingress controller opens every site
+behind it to the sessions. Give the forge a controller of its own, or
+require a login on the other sites. On a private forge, turn off
+anonymous access and open registration.
 
 The other images need no value: a released chart names them by digest.
 Every value is described in
