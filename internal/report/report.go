@@ -135,6 +135,7 @@ type Password struct {
 	Secret    string `json:"password"`
 	Port      int    `json:"port"`                // opencode serve's port in the pod
 	Workspace string `json:"workspace,omitempty"` // the session's checkout in the pod
+	Starting  bool   `json:"starting,omitempty"`  // opencode serve does not answer yet; Error may say why
 	Error     string `json:"error,omitempty"`
 }
 

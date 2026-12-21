@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aimd54/releve/internal/report"
 	"github.com/aimd54/releve/internal/session"
@@ -131,21 +133,42 @@ func Logout(ctx context.Context, c Config) report.Logout {
 
 // ReadPassword reads opencode serve's password, which the session's
 // first start created; it never creates one. The report names the
-// session's checkout when the annotations can be read.
-func ReadPassword(c Config) report.Password {
+// session's checkout when the annotations can be read, and says that
+// opencode is starting until the password exists and the server answers.
+func ReadPassword(ctx context.Context, c Config) report.Password {
 	data, err := os.ReadFile(c.OpencodePasswordFile())
 	if err != nil {
-		return report.Password{Error: err.Error()}
+		return report.Password{Error: err.Error(), Starting: errors.Is(err, fs.ErrNotExist)}
 	}
 	p := strings.TrimSpace(string(data))
 	if !ValidPassword(p) {
 		return report.Password{Error: c.OpencodePasswordFile() + " does not hold a password"}
 	}
-	pw := report.Password{User: "opencode", Secret: p, Port: c.OpencodePort}
+	pw := report.Password{User: "opencode", Secret: p, Port: c.OpencodePort, Starting: !answers(ctx, c.OpencodePort)}
 	if s, err := session.Load(c.AnnotationsFile); err == nil {
 		pw.Workspace = c.Workspace(s)
 	}
 	return pw
+}
+
+// answerTimeout bounds one request to opencode serve.
+const answerTimeout = 2 * time.Second
+
+// answers reports whether an HTTP server answers on 127.0.0.1:port. Any
+// status will do: the request carries no credentials.
+func answers(ctx context.Context, port int) bool {
+	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := (&http.Transport{DisableKeepAlives: true}).RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return true
 }
 
 var linkRe = regexp.MustCompile(`https://claude\.ai/code/[A-Za-z0-9_\-/?=&.]+`)

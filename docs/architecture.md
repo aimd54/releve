@@ -280,8 +280,9 @@ terminal; `login` runs it again.
 
 The pod is found by the controller's `agents.x-k8s.io/claim-uid` label,
 and its agent and interface by the template's annotations. `attach`
-opens the agent's tmux session; `open` port-forwards to `opencode serve`
-and prints its address and password and the session's checkout, or
+opens the agent's tmux session; `open` waits until `opencode serve`
+answers in the pod, for up to `--timeout`, then port-forwards to it and
+prints its address and password and the session's checkout, or
 prints a Claude session's Remote Control link. The address carries the
 password as `auth_token`, which opencode's web app reads and removes
 from the address bar. `list` shows every session with its profile,
@@ -295,7 +296,7 @@ through `kubectl exec`, printing a JSON report:
 | `check` | after fetching `origin` with pruning: changed and untracked paths, commits that no `origin` branch holds, stashes |
 | `flush` | `gellee flush --json` for the session's project: each store delivered, its last push time, commits not pushed |
 | `logout` | `claude auth logout`, and the credentials file removed and checked gone |
-| `password` | `opencode serve`'s user, password and port, and the session's checkout |
+| `password` | `opencode serve`'s user, password and port, the session's checkout, and whether the server is still starting |
 | `link` | the last Remote Control link in the agent's terminal |
 
 `stop` refuses while `check` reports anything to lose or cannot run,

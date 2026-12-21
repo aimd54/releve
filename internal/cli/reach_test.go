@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aimd54/releve/internal/claim/claimtest"
 	"github.com/aimd54/releve/internal/kube"
@@ -115,6 +116,54 @@ func TestOpenRefusesWithoutAPassword(t *testing.T) {
 	err := h.app.Open(context.Background(), OpenOptions{Name: sessionName, NoBrowser: true})
 	if err == nil || !strings.Contains(err.Error(), "opencode-password") {
 		t.Errorf("err = %v", err)
+	}
+	if c := h.fake.Calls("port-forward"); len(c) != 0 {
+		t.Errorf("port-forward calls = %+v", c)
+	}
+}
+
+func TestOpenWaitsUntilOpencodeAnswers(t *testing.T) {
+	h := newHarness(t)
+	reachFixture(h, "opencode", "opencode-web")
+	ready := `{"user":"opencode","password":"` + secret + `","port":4096}`
+	h.fake.On(execIn+"session-init password",
+		kubetest.Result{Out: `{"starting":true,"error":"open /home/session/.config/releve/opencode-password is missing"}`},
+		kubetest.Result{Out: strings.Replace(ready, "{", `{"starting":true,`, 1)},
+		kubetest.Result{Out: ready})
+	h.fake.On("port-forward pod/"+podName+" --address=127.0.0.1 4242:4096",
+		kubetest.Result{Out: "Forwarding from 127.0.0.1:4242 -> 4096\n"})
+	ctx, cancel := context.WithCancel(context.Background())
+	h.app.Browse = func(string) error {
+		cancel() // the user's Ctrl-C
+		return nil
+	}
+	time.AfterFunc(10*time.Second, cancel)
+	if err := h.app.Open(ctx, OpenOptions{Name: sessionName, Timeout: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.fake.Calls(execIn + "session-init password"); len(c) != 3 {
+		t.Errorf("%d password calls, want 3", len(c))
+	}
+	if !strings.Contains(h.stdout.String(), "password "+secret) {
+		t.Errorf("stdout = %q", h.stdout.String())
+	}
+	if n := strings.Count(h.stderr.String(), "still starting"); n != 1 {
+		t.Errorf("%d waiting messages, want 1: %q", n, h.stderr.String())
+	}
+}
+
+func TestOpenGivesUpOnASessionThatStaysStarting(t *testing.T) {
+	h := newHarness(t)
+	reachFixture(h, "opencode", "opencode-web")
+	h.fake.On(execIn+"session-init password", kubetest.Result{Out: `{"user":"opencode","password":"` + secret + `","port":4096,"starting":true}`})
+	err := h.app.Open(context.Background(), OpenOptions{Name: sessionName, NoBrowser: true, Timeout: 20 * time.Millisecond})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"has not finished starting", "20ms", "logs " + podName + " -c session"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err %q lacks %q", err, want)
+		}
 	}
 	if c := h.fake.Calls("port-forward"); len(c) != 0 {
 		t.Errorf("port-forward calls = %+v", c)

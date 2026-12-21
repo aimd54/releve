@@ -33,8 +33,8 @@ commands:
   login [session] log a Claude session in again
   attach [session]
                   open the session's terminal
-  open [--port n] [--no-browser] [session]
-                  reach the session's interface
+  open [--port n] [--no-browser] [--timeout 5m] [session]
+                  reach the session's interface, once it has started
   stop [--force] [session]
                   check that the work is pushed, deliver memories and private
                   files, log Claude out and delete the session
@@ -113,6 +113,7 @@ func (a App) run(ctx context.Context, cmd string, args []string) int {
 		var o OpenOptions
 		fs.IntVar(&o.Port, "port", 0, "local port; a free one by default")
 		fs.BoolVar(&o.NoBrowser, "no-browser", false, "print the address without opening a browser")
+		fs.DurationVar(&o.Timeout, "timeout", 5*time.Minute, "how long to wait for opencode to answer in the session")
 		run = func() error { o.Name = fs.Arg(0); return a.Open(ctx, o) }
 	case "stop":
 		var o StopOptions

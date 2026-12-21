@@ -38,7 +38,7 @@ func Subcommand(ctx context.Context, c Config, args []string, stdout, stderr io.
 	case "logout":
 		v = Logout(ctx, c)
 	case "password":
-		v = ReadPassword(c)
+		v = ReadPassword(ctx, c)
 	case "link":
 		v = Link(ctx)
 	default:

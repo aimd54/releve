@@ -36,8 +36,9 @@ func (a App) Attach(ctx context.Context, name string) error {
 // OpenOptions are open's flags.
 type OpenOptions struct {
 	Name      string
-	Port      int  // local port; 0 picks a free one
-	NoBrowser bool // print the address without opening a browser
+	Port      int           // local port; 0 picks a free one
+	NoBrowser bool          // print the address without opening a browser
+	Timeout   time.Duration // for opencode to answer in the pod
 }
 
 // Open reaches the session's interface: a port-forward to opencode
@@ -53,7 +54,7 @@ func (a App) Open(ctx context.Context, o OpenOptions) error {
 	}
 	switch pod.Interface {
 	case sessioninit.InterfaceOpencodeWeb:
-		return a.openWeb(ctx, pod, o)
+		return a.openWeb(ctx, cl.Name, pod, o)
 	case sessioninit.InterfaceRemoteControl:
 		var l report.Link
 		if err := a.execReport(ctx, pod.Name, &l, "link"); err != nil {
@@ -69,9 +70,39 @@ func (a App) Open(ctx context.Context, o OpenOptions) error {
 	return fmt.Errorf("session %s has no interface beyond its terminal: releve attach %s", cl.Name, cl.Name)
 }
 
-func (a App) openWeb(ctx context.Context, pod claim.Pod, o OpenOptions) error {
-	var pw report.Password
-	if err := a.execReport(ctx, pod.Name, &pw, "password"); err != nil {
+// waitPassword polls session-init password until opencode answers in
+// pod, for up to limit.
+func (a App) waitPassword(ctx context.Context, name, pod string, limit time.Duration) (report.Password, error) {
+	wctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for said := false; ; {
+		var pw report.Password
+		err := a.execReport(wctx, pod, &pw, "password")
+		if err == nil && !pw.Starting {
+			return pw, nil
+		}
+		if err != nil && wctx.Err() == nil {
+			return pw, err
+		}
+		if !said {
+			fmt.Fprintf(a.Stderr, "waiting: session %s is still starting\n", name)
+			said = true
+		}
+		select {
+		case <-wctx.Done():
+			if ctx.Err() != nil {
+				return pw, ctx.Err()
+			}
+			return pw, fmt.Errorf("session %s has not finished starting after %s: kubectl logs %s -c %s shows how far it is",
+				name, limit, pod, claim.Container)
+		case <-time.After(a.Poll):
+		}
+	}
+}
+
+func (a App) openWeb(ctx context.Context, name string, pod claim.Pod, o OpenOptions) error {
+	pw, err := a.waitPassword(ctx, name, pod.Name, o.Timeout)
+	if err != nil {
 		return err
 	}
 	if pw.Error != "" {

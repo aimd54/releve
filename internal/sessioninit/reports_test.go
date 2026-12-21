@@ -7,6 +7,9 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -279,9 +282,10 @@ func TestLogoutRemovesTheCredentialsWhenClaudeFails(t *testing.T) {
 }
 
 func TestReadPasswordNeverCreatesOne(t *testing.T) {
-	c := Config{Home: t.TempDir(), OpencodePort: 4096}
-	p := ReadPassword(c)
-	if p.Error == "" || p.Secret != "" {
+	port := servePort(t)
+	c := Config{Home: t.TempDir(), OpencodePort: port}
+	p := ReadPassword(context.Background(), c)
+	if p.Error == "" || p.Secret != "" || !p.Starting {
 		t.Errorf("password report %+v", p)
 	}
 	if _, err := os.Stat(c.OpencodePasswordFile()); !errors.Is(err, fs.ErrNotExist) {
@@ -292,8 +296,46 @@ func TestReadPasswordNeverCreatesOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, c.OpencodePasswordFile(), secret+"\n")
-	if p := ReadPassword(c); p != (report.Password{User: "opencode", Secret: secret, Port: 4096}) {
+	if p := ReadPassword(context.Background(), c); p != (report.Password{User: "opencode", Secret: secret, Port: port}) {
 		t.Errorf("password report %+v", p)
+	}
+}
+
+// servePort is the port of a server on 127.0.0.1 that refuses requests
+// without credentials, as opencode serve does.
+func servePort(t *testing.T) int {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().(*net.TCPAddr).Port
+}
+
+func TestReadPasswordSaysOpencodeIsStartingUntilItAnswers(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c := Config{Home: t.TempDir(), OpencodePort: port}
+	if err := os.MkdirAll(filepath.Dir(c.OpencodePasswordFile()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, c.OpencodePasswordFile(), strings.Repeat("ab", 32)+"\n")
+	if p := ReadPassword(context.Background(), c); !p.Starting || p.Secret == "" || p.Error != "" {
+		t.Errorf("nothing listens: password report %+v", p)
+	}
+	c.OpencodePort = servePort(t)
+	if p := ReadPassword(context.Background(), c); p.Starting || p.Secret == "" || p.Error != "" {
+		t.Errorf("a server answers: password report %+v", p)
+	}
+	write(t, c.OpencodePasswordFile(), "corrupt\n")
+	if p := ReadPassword(context.Background(), c); p.Starting || p.Error == "" {
+		t.Errorf("a corrupt file: password report %+v", p)
 	}
 }
 
@@ -305,7 +347,7 @@ func TestReadPasswordNamesTheCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, c.OpencodePasswordFile(), strings.Repeat("ab", 32)+"\n")
-	if p := ReadPassword(c); p.Workspace != filepath.Join(home, "projects", "team", "app") || p.Error != "" {
+	if p := ReadPassword(context.Background(), c); p.Workspace != filepath.Join(home, "projects", "team", "app") || p.Error != "" {
 		t.Errorf("password report %+v", p)
 	}
 }
