@@ -179,7 +179,12 @@
         "secrets": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/dnsSubdomain" } },
         "resources": { "type": "object" },
         "warm": { "type": "integer", "minimum": 0 },
-        "storageSize": { "$ref": "#/definitions/quantity" }
+        "storageSize": { "$ref": "#/definitions/quantity" },
+        "tools": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[^\\s-]\\S*$" },
+          "additionalProperties": { "type": "string", "pattern": "^[^\\s@-][^\\s@]*$" }
+        }
       },
       "allOf": [
         {

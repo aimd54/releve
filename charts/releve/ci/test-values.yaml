@@ -75,6 +75,9 @@ profiles:
     secrets: [qwen-extra]
     warm: 0
     storageSize: 20Gi
+    tools:
+      go: "1.27.4"
+      aqua:mikefarah/yq: "4.54.3"
   probe:
     agent: claude-code
     model: direct

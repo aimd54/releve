@@ -4,6 +4,7 @@
 package sessioninit
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -47,8 +48,19 @@ func TestConfigFromEnvDefaults(t *testing.T) {
 		ModelContext: 131072, ModelOutput: 16384, OpencodePort: 4096,
 		GelleeDir: "/opt/gellee", Poll: time.Second,
 	}
-	if c != want {
+	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got  %+v\nwant %+v", c, want)
+	}
+}
+
+func TestConfigFromEnvTools(t *testing.T) {
+	c, err := ConfigFromEnv(testEnv(map[string]string{"RELEVE_TOOLS": " aqua:mikefarah/yq@4.54.3  go@1.27.4 npm:@scope/pkg@1.0.0 "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"aqua:mikefarah/yq@4.54.3", "go@1.27.4", "npm:@scope/pkg@1.0.0"}
+	if !slices.Equal(c.Tools, want) {
+		t.Errorf("Tools = %q, want %q", c.Tools, want)
 	}
 }
 
@@ -104,6 +116,9 @@ func TestConfigFromEnvRefuses(t *testing.T) {
 		{"opencode model of two words", with(opencode, "RELEVE_MODEL_NAME", "two words"), "RELEVE_MODEL_NAME"},
 		{"port out of range", map[string]string{"RELEVE_OPENCODE_PORT": "70000"}, "RELEVE_OPENCODE_PORT"},
 		{"zero poll", map[string]string{"RELEVE_POLL": "0s"}, "RELEVE_POLL"},
+		{"tool without a version", map[string]string{"RELEVE_TOOLS": "go"}, "RELEVE_TOOLS"},
+		{"tool with an empty version", map[string]string{"RELEVE_TOOLS": "go@"}, "RELEVE_TOOLS"},
+		{"tool as an option", map[string]string{"RELEVE_TOOLS": "--yes@1"}, "RELEVE_TOOLS"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := ConfigFromEnv(testEnv(tc.over))

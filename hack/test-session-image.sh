@@ -5,7 +5,7 @@
 # Checks the session images: user 1000 with HOME at /home/session,
 # session-init under tini, the pinned agent, mise and gellee, and that
 # opencode with session-init's configuration offers the gateway's model
-# alone.
+# alone, and that mise reuses an installed tool without network.
 set -euo pipefail
 
 usage="usage: test-session-image.sh CLAUDE_IMAGE OPENCODE_IMAGE"
@@ -62,4 +62,19 @@ cfg=$(dirname "$0")/../internal/sessioninit/testdata/opencode.jsonc
 models=$(docker run --rm -i --network none -e OPENCODE_DISABLE_MODELS_FETCH=1 --entrypoint sh "$opencode_image" -c \
   'mkdir -p ~/.config/opencode && cat >~/.config/opencode/opencode.jsonc && opencode models --standalone' <"$cfg") || fail "opencode models failed: $models"
 [ "$models" = releve/default ] || fail "opencode offers models outside the gateway: $models"
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise, gellee v0.5.0 and its opencode plugin"
+# A tool a warm pod installed on the session volume serves a project's
+# mise install, exact or by prefix, without network.
+vol=releve-test-mise-$$
+docker volume create "$vol" >/dev/null
+trap 'docker volume rm -f "$vol" >/dev/null' EXIT
+docker run --rm -v "$vol:/home/session" --entrypoint mise "$opencode_image" \
+  install aqua:mikefarah/yq@4.54.3 >/dev/null 2>&1 || fail "mise could not install yq ahead of a session"
+for want in 4.54.3 4.54; do
+  # shellcheck disable=SC2016 # $1 expands in the container
+  out=$(docker run --rm --network none -v "$vol:/home/session" --entrypoint sh "$opencode_image" -c \
+    'mkdir -p p && cd p && printf "[tools]\n\"aqua:mikefarah/yq\" = \"%s\"\n" "$1" >mise.toml &&
+     mise trust -q mise.toml && mise install -q && mise exec -- yq --version' sh "$want" 2>&1) ||
+    fail "mise install without network did not reuse the installed yq for $want: $out"
+  case $out in *"version v4.54.3"*) ;; *) fail "mise ran another yq for $want: $out" ;; esac
+done
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise reusing installed tools offline, gellee v0.5.0 and its opencode plugin"

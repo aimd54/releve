@@ -125,7 +125,11 @@ account matches it.
 `session-init` is the session container's entrypoint, under tini. On
 every start of the pod it:
 
-1. waits until the pod's annotations name the session;
+1. when the profile names tools, installs them with
+   `mise install <name>@<version>...` into mise's data directory on the
+   session volume, so that a warm pod holds them before its claim; a
+   failure is a warning. Then it waits until the pod's annotations name
+   the session;
 2. writes the global git configuration on the session volume: the user
    as author, the forge account as committer, no signing, a
    `commit-msg` hook that gives the user's own commits their sign-off
@@ -155,7 +159,9 @@ every start of the pod it:
    `.mise.toml`, a `.config/mise.toml`, a `.config/mise/mise.toml`, a
    `config.toml` in `.config/mise/`, `.mise/` or `mise/`, a file in
    one of their `conf.d/` directories, or the `.local.toml` form of any
-   of these. It trusts each file it finds first;
+   of these. It trusts each file it finds first. Versions installed at
+   step 1 that the project names, exactly or by prefix, are not
+   downloaded again;
 7. for Claude Code, waits for a login, then continues the workspace's
    last conversation if there is one;
 8. starts the agent in the tmux session `releve`, and exits with an
@@ -208,6 +214,7 @@ the branch as flags, so neither falls back to an environment variable.
 | `RELEVE_MODEL_CONTEXT`, `RELEVE_MODEL_OUTPUT` | opencode: the model's limits, in tokens | 131072, 16384 |
 | `RELEVE_OPENCODE_PORT` | `opencode serve`'s port on 127.0.0.1 | 4096 |
 | `RELEVE_GELLEE_DIR` | gellee's `bin`, `lib` and `skills` | `/opt/gellee`, set by the image |
+| `RELEVE_TOOLS` | mise tools to install before the claim, `name@version` separated by spaces, from the profile's `tools` | none |
 | `RELEVE_POLL` | Interval between checks while waiting | `1s` |
 
 ## Chart

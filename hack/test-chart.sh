@@ -81,6 +81,12 @@ refuse "opencode on Remote Control" "at '/profiles/qwen-opencode/interface'" \
   'profiles.qwen-opencode.interface="remote-control"'
 refuse "opencode with the direct model" "at '/profiles/qwen-opencode/model'" \
   'profiles.qwen-opencode.model="direct"'
+refuse "a tool version given as a number" "at '/profiles/opus-claude/tools/go'" \
+  'profiles.opus-claude.tools={"go":1.27}'
+refuse "a tool version with a space" "at '/profiles/opus-claude/tools/go'" \
+  'profiles.opus-claude.tools={"go":"1.27 node@1"}'
+refuse "a tool name that reads as an option" "invalid propertyName '-y'" \
+  'profiles.opus-claude.tools={"-y":"1"}'
 refuse "an unknown profile field" "at '/profiles/opus-claude'.*egres" \
   'profiles.opus-claude.egres=["a.example.com"]'
 refuse "a profile name that is not a DNS label" "invalid propertyName 'Opus'" \
@@ -185,6 +191,10 @@ expect "a Claude session gets no model gateway" \
 expect "an opencode session gets its gateway, model and context, as integers" \
   "$qt | $sess"' | [.env[] | select(.name | test("^RELEVE_MODEL_")) | .name + "=" + .value] | join(",")' \
   "RELEVE_MODEL_GATEWAY=http://agentgateway.llm-gateway.svc:8080,RELEVE_MODEL_NAME=local/qwen4-35b,RELEVE_MODEL_CONTEXT=1000000"
+expect "a profile's tools reach session-init as name@version, by name" \
+  "$(envval "$qt | $sess" RELEVE_TOOLS)" "aqua:mikefarah/yq@4.54.3 go@1.27.4"
+expect "a profile without tools sets no RELEVE_TOOLS" \
+  "$st | $sess"' | [.env[] | select(.name == "RELEVE_TOOLS")] | length' "0"
 expect "HOME is the session volume" \
   "$st | $sess"' | .volumeMounts[] | select(.name == "home") | .mountPath' "/home/session"
 expect "the session volume is one RWO claim of the default size" \

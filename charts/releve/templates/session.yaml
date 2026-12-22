@@ -195,6 +195,14 @@ spec:
               value: {{ . | int64 | toString | quote }}
             {{- end }}
             {{- end }}
+            {{- with $p.tools }}
+            {{- $tools := list }}
+            {{- range $tool, $version := . }}
+            {{- $tools = append $tools (printf "%s@%s" $tool $version) }}
+            {{- end }}
+            - name: RELEVE_TOOLS
+              value: {{ join " " $tools | quote }}
+            {{- end }}
             {{- range $v := list "HTTPS_PROXY" "https_proxy" "HTTP_PROXY" "http_proxy" }}
             - name: {{ $v }}
               value: {{ $proxyURL | quote }}

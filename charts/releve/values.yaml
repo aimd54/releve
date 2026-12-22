@@ -121,4 +121,8 @@ rbac:
 #   resources: the session container's requests and limits
 #   warm: warm pods kept ready (default 1; 0 cold-starts every claim)
 #   storageSize: overrides storage.size
+#   tools: mise tools a warm pod installs before its claim, as in a
+#          mise.toml's [tools], each version quoted, e.g.
+#          {go: "1.27.4", "aqua:mikefarah/yq": "4.54.3"}; their download
+#          hosts must be in egress
 profiles: {}

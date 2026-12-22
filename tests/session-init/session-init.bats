@@ -164,6 +164,19 @@ setup() {
   [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "$(printf 'mise: %s | cwd: %s\n' "trust $WS/.mise/conf.d/node.toml" "$WS" install "$WS")" ]
 }
 
+@test "a warm pod installs the profile's tools before its claim, and a session without them runs no install" {
+  export RELEVE_TOOLS='aqua:mikefarah/yq@4.54.3 go@1.27.4'
+  start_init
+  wait_for 30 grep -q '^mise: ' "$RELEVE_STUB_LOG"
+  [ ! -e "$WS" ]
+  [ "$(grep '^mise: ' "$RELEVE_STUB_LOG")" = "mise: install aqua:mikefarah/yq@4.54.3 go@1.27.4 | cwd: $HOME" ]
+  : >"$RELEVE_STUB_LOG"
+  annotate agent/new
+  login
+  wait_for 30 agent_started
+  run ! grep '^mise: ' "$RELEVE_STUB_LOG"
+}
+
 @test "does not run mise in a project without a mise configuration" {
   annotate agent/new
   login

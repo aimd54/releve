@@ -29,6 +29,9 @@ func Run(ctx context.Context, c Config, logf func(string, ...any)) error {
 }
 
 func run(ctx context.Context, c Config, logf func(string, ...any)) error {
+	if err := PreinstallTools(ctx, c, logf); err != nil {
+		logf("warning: %v", err)
+	}
 	s, err := WaitSession(ctx, c.AnnotationsFile, c.Poll, logf)
 	if err != nil {
 		return err
@@ -206,6 +209,22 @@ func InstallTools(ctx context.Context, ws string) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("sessioninit: mise %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
 		}
+	}
+	return nil
+}
+
+// PreinstallTools installs the profile's tools into mise's data
+// directory on the session volume, where the project's mise install
+// finds them. A warm pod runs it before its claim.
+func PreinstallTools(ctx context.Context, c Config, logf func(string, ...any)) error {
+	if len(c.Tools) == 0 {
+		return nil
+	}
+	logf("installing the profile's tools: %s", strings.Join(c.Tools, " "))
+	cmd := exec.CommandContext(ctx, "mise", append([]string{"install"}, c.Tools...)...) //nolint:gosec // an argument vector of validated tool@version
+	cmd.Dir = c.Home
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("sessioninit: mise install: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

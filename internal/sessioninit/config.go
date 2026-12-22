@@ -51,12 +51,14 @@ type Config struct {
 	ModelOutput     int           // opencode: output limit, in tokens
 	OpencodePort    int           // opencode serve's port on 127.0.0.1
 	GelleeDir       string        // gellee's bin, lib and skills
+	Tools           []string      // mise tools to install before the claim, as name@version
 	Poll            time.Duration // interval between checks while waiting
 }
 
 var (
 	refRe   = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	emailRe = regexp.MustCompile(`^[^\s<>@]+@[^\s<>@]+$`)
+	toolRe  = regexp.MustCompile(`^[^-\s]\S*@[^@\s-][^@\s]*$`)
 )
 
 // ConfigFromEnv reads and validates the configuration.
@@ -89,6 +91,12 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	}
 	if c.OpencodePort, err = intVar(getenv, "RELEVE_OPENCODE_PORT", 4096, 65535); err != nil {
 		return Config{}, err
+	}
+	for _, t := range strings.Fields(getenv("RELEVE_TOOLS")) {
+		if !toolRe.MatchString(t) {
+			return Config{}, fmt.Errorf("sessioninit: RELEVE_TOOLS: want name@version, got %q", t)
+		}
+		c.Tools = append(c.Tools, t)
 	}
 	if v := getenv("RELEVE_POLL"); v != "" {
 		d, err := time.ParseDuration(v)
