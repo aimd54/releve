@@ -46,7 +46,7 @@ func TestConfigFromEnvDefaults(t *testing.T) {
 		AuthorName: "Ada Author", AuthorEmail: "ada@example.com",
 		CommitterName: "releve bot", CommitterEmail: "bot@forge.internal",
 		ModelContext: 131072, ModelOutput: 16384, OpencodePort: 4096,
-		GelleeDir: "/opt/gellee", Poll: time.Second,
+		GelleeDir: "/opt/gellee", ToolsTimeout: 5 * time.Minute, Poll: time.Second,
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got  %+v\nwant %+v", c, want)

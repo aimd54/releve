@@ -309,9 +309,9 @@ Each warm pod installs them on its session volume before it is claimed,
 and a project's `mise install` then finds them there: a project that
 names only these versions, exactly or by a prefix such as `"1.27"`,
 downloads nothing at session start. The downloads go through the
-profile's proxy, so their hosts must be in its `egress`. A failed
-install leaves a warning in the session container's log, and the
-session's own `mise install` tries again.
+profile's proxy, so their hosts must be in its `egress`. An install that
+fails, or is stopped after five minutes, leaves a warning in the session
+container's log, and the session's own `mise install` tries again.
 
 `forge.egress` holds NetworkPolicy egress rules, added to the policy of
 every session pod. The example is a forge outside the cluster, by

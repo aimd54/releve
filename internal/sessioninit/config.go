@@ -52,6 +52,7 @@ type Config struct {
 	OpencodePort    int           // opencode serve's port on 127.0.0.1
 	GelleeDir       string        // gellee's bin, lib and skills
 	Tools           []string      // mise tools to install before the claim, as name@version
+	ToolsTimeout    time.Duration // limit on installing Tools
 	Poll            time.Duration // interval between checks while waiting
 }
 
@@ -80,6 +81,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		ModelGateway:    getenv("RELEVE_MODEL_GATEWAY"),
 		ModelName:       getenv("RELEVE_MODEL_NAME"),
 		GelleeDir:       orDefault(getenv("RELEVE_GELLEE_DIR"), "/opt/gellee"),
+		ToolsTimeout:    5 * time.Minute,
 		Poll:            time.Second,
 	}
 	var err error

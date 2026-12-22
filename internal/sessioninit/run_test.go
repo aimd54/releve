@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -225,4 +227,40 @@ func TestRunReturnsNilWhenCancelledWhileWaiting(t *testing.T) {
 	if !strings.Contains(l.String(), "waiting for the claim's annotations") {
 		t.Errorf("Run did not reach the wait: %s", l.String())
 	}
+}
+
+func TestPreinstallToolsStopsAtItsTimeout(t *testing.T) {
+	bin := t.TempDir()
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	stub := "#!/bin/sh\nsleep 30 &\necho $! >\"$STUB_PID\"\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(stub), 0o700); err != nil { //nolint:gosec // an executable stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("STUB_PID", pidFile)
+	c := Config{Home: t.TempDir(), Tools: []string{"go@1.27.4"}, ToolsTimeout: 500 * time.Millisecond}
+	var l logs
+	start := time.Now()
+	err := PreinstallTools(context.Background(), c, l.f)
+	if err == nil || !strings.Contains(err.Error(), "stopped after 500ms") {
+		t.Errorf("err = %v", err)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Errorf("returned after %s", d)
+	}
+	data, err := os.ReadFile(pidFile) //nolint:gosec // a path the test made
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Errorf("mise's child %d is still running", pid)
 }

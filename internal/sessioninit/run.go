@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aimd54/releve/internal/session"
@@ -215,15 +216,24 @@ func InstallTools(ctx context.Context, ws string) error {
 
 // PreinstallTools installs the profile's tools into mise's data
 // directory on the session volume, where the project's mise install
-// finds them. A warm pod runs it before its claim.
+// finds them. A warm pod runs it before its claim. At c.ToolsTimeout it
+// kills mise and the processes mise started.
 func PreinstallTools(ctx context.Context, c Config, logf func(string, ...any)) error {
 	if len(c.Tools) == 0 {
 		return nil
 	}
 	logf("installing the profile's tools: %s", strings.Join(c.Tools, " "))
+	ctx, cancel := context.WithTimeout(ctx, c.ToolsTimeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "mise", append([]string{"install"}, c.Tools...)...) //nolint:gosec // an argument vector of validated tool@version
 	cmd.Dir = c.Home
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	if out, err := cmd.CombinedOutput(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("sessioninit: mise install: stopped after %s: %s", c.ToolsTimeout, strings.TrimSpace(string(out)))
+		}
 		return fmt.Errorf("sessioninit: mise install: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil

@@ -127,9 +127,9 @@ every start of the pod it:
 
 1. when the profile names tools, installs them with
    `mise install <name>@<version>...` into mise's data directory on the
-   session volume, so that a warm pod holds them before its claim; a
-   failure is a warning. Then it waits until the pod's annotations name
-   the session;
+   session volume, so that a warm pod holds them before its claim. It
+   stops the install after five minutes; a failure or a stop is a
+   warning. Then it waits until the pod's annotations name the session;
 2. writes the global git configuration on the session volume: the user
    as author, the forge account as committer, no signing, a
    `commit-msg` hook that gives the user's own commits their sign-off
