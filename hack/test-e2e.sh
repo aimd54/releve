@@ -8,6 +8,10 @@
 # when they do not exist and deletes what it created afterwards unless
 # KEEP_CLUSTER=1. Needs Docker, kind, kubectl, helm, mikefarah's yq, jq,
 # curl, openssl and Go; the images are built by make test-e2e.
+#
+# Each check prints one line: ok, FAIL, or skip with its reason. A check
+# whose target on the internet the control pod does not reach is skipped;
+# RELEVE_E2E_NO_SKIP=1 fails the run on any skip.
 set -euo pipefail
 
 cluster=${RELEVE_E2E_CLUSTER:-releve-e2e}
@@ -49,7 +53,17 @@ cleanup() {
 trap cleanup EXIT
 
 kc() { kubectl --context "kind-$cluster" "$@"; }
-pass() { printf 'ok   %s\n' "$1"; }
+passed=0
+pass() {
+  printf 'ok   %s\n' "$1"
+  passed=$((passed + 1))
+}
+# skip DESCRIPTION REASON: a check that could not run, by name.
+skipped=()
+skip() {
+  printf 'skip %s\n  %s\n' "$1" "$2"
+  skipped+=("$1")
+}
 # fail DESCRIPTION DETAIL...: the run stops at the first failure.
 fail() {
   {
@@ -308,6 +322,47 @@ spec:
       command: [sleep, infinity]
 EOF
 kc -n e2e-control wait --for=condition=Ready pod/metadata pod/control --timeout=180s > /dev/null
+# stdin from /dev/null: the loops that call it read their targets from stdin.
+control() { kc -n e2e-control exec control -- env NETPROBE_TIMEOUT=5s netprobe "$@" < /dev/null; }
+
+# reach[ADDR]: what the control pod got from each internet target an
+# egress check needs, probed once.
+declare -A reach
+while read -r mode addr; do
+  reach[$addr]=$(control "$mode" "$addr")
+done << 'EOF'
+tcp 1.1.1.1:443
+dns 8.8.8.8:53
+tcp example.com:443
+tcp example.com:80
+tcp example.com:8443
+EOF
+# unreached ADDR...: prints why the first ADDR the control pod did not
+# reach leaves a check meaningless; false when it reached them all.
+unreached() {
+  local a
+  for a; do
+    case ${reach[$a]} in
+      connected | answered) ;;
+      *)
+        printf 'the control pod does not reach %s: got %s' "$a" "${reach[$a]}"
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+# needs ADDR CHECK DESCRIPTION ARGS...: runs CHECK DESCRIPTION ARGS...
+# when the control pod reached ADDR, else skips DESCRIPTION.
+needs() {
+  local addr=$1 why
+  shift
+  if why=$(unreached "$addr"); then
+    skip "$2" "$why"
+  else
+    "$@"
+  fi
+}
 
 # sandbox_pods: the session pods, with their claim, if any, and whether
 # the session container runs: "<name> <uid> <claim-uid or -> <running>".
@@ -432,12 +487,11 @@ else
 fi
 
 # Direct egress: each target answers the control pod and times out from
-# the session.
-# stdin from /dev/null: the loop below reads its targets from stdin.
+# the session. An internet target the control pod does not reach is
+# skipped; a cluster target it does not reach stops the run.
 # A proxied read waits 3 x NETPROBE_TIMEOUT, above Smokescreen's 10 s
 # dial timeout, so the 504 cases below read Smokescreen's answer.
 probe() { kc -n "$namespace" exec "$pod" -c session -- env NETPROBE_TIMEOUT=5s netprobe "$@" < /dev/null; }
-control() { kc -n e2e-control exec control -- env NETPROBE_TIMEOUT=5s netprobe "$@" < /dev/null; }
 api_ip=$(kc -n default get svc kubernetes -o jsonpath='{.spec.clusterIP}')
 node_ip=$(kc get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
 dns_ip=$(kc -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')
@@ -446,8 +500,15 @@ got=$(probe dns "$dns_ip:53")
 while read -r mode addr desc; do
   want=connected
   [ "$mode" = dns ] && want=answered
-  got=$(control "$mode" "$addr")
-  [ "$got" = "$want" ] || fail "the control pod reaches $desc at $addr" "got: $got"
+  if [ -n "${reach[$addr]+set}" ]; then
+    if why=$(unreached "$addr"); then
+      skip "direct egress to $desc at $addr times out" "$why"
+      continue
+    fi
+  else
+    got=$(control "$mode" "$addr")
+    [ "$got" = "$want" ] || fail "the control pod reaches $desc at $addr" "got: $got"
+  fi
   got=$(probe "$mode" "$addr")
   if [ "$got" = timeout ]; then
     pass "direct egress to $desc at $addr times out"
@@ -477,19 +538,15 @@ proxied() {
     *) bad "$desc" "netprobe $*: got $got, want $want" ;;
   esac
 }
-proxied "through the proxy, the listed example.com answers" '200 tls [1-5][0-9][0-9]' connect example.com:443
+needs example.com:443 proxied "through the proxy, the listed example.com answers" '200 tls [1-5][0-9][0-9]' connect example.com:443
 proxied "the proxy refuses a host off the list" 407 connect example.org:443
 proxied "the proxy refuses an IP literal" 407 connect 1.1.1.1:443
 proxied "the proxy refuses a listed name resolving to 10/8" 407 connect 10.0.0.1.nip.io:443
 proxied "the proxy refuses a listed name resolving to the metadata address" 407 connect 169.254.169.254.nip.io:443
 # The 504 cases mean something only if example.com answers on those
 # ports from outside the policies.
-for addr in example.com:80 example.com:8443; do
-  got=$(control tcp "$addr")
-  [ "$got" = connected ] || fail "the control pod reaches $addr" "got: $got"
-done
-proxied "the proxy does not carry plain HTTP to a listed host" 504 get http://example.com/
-proxied "the proxy does not reach a listed host on another port" 504 connect example.com:8443
+needs example.com:80 proxied "the proxy does not carry plain HTTP to a listed host" 504 get http://example.com/
+needs example.com:8443 proxied "the proxy does not reach a listed host on another port" 504 connect example.com:8443
 
 # open: the port-forward reaches the stub on the pod's localhost.
 # A subshell that execs releve, so that $! is releve and the interrupt
@@ -606,18 +663,22 @@ git -C "$out/direct" -c user.name=e2e -c user.email=e2e@example.invalid commit -
   fail "commit in the account's clone of team/app" "$(cat "$out/direct.log")"
 direct_head=$(git -C "$out/direct" rev-parse HEAD)
 if ! fgit -C "$out/direct" push -q origin HEAD:refs/heads/agent/direct > "$out/direct.log" 2>&1; then
-  fail "the account pushes agent/direct to the forge" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
+  bad "the forge takes the account's push to agent/direct" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
+else
+  code=$(api GET /repos/team/app/branches/agent%2Fdirect)
+  direct_got=$(jq -r '.commit.id' "$out/api.json")
+  if [ "$code" = 200 ] && [ "$direct_got" = "$direct_head" ]; then
+    pass "the forge takes the account's push to agent/direct"
+  else
+    bad "the forge takes the account's push to agent/direct" "HTTP $code, $direct_got, want $direct_head"
+  fi
 fi
-code=$(api GET /repos/team/app/branches/agent%2Fdirect)
-direct_got=$(jq -r '.commit.id' "$out/api.json")
 if fgit -C "$out/direct" push origin HEAD:refs/heads/main > "$out/direct.log" 2>&1; then
   bad "the forge refuses the account's push to main" "it was accepted"
 elif ! grep -qF 'Not allowed to push to protected branch main' "$out/direct.log"; then
   bad "the forge refuses the account's push to main, by its branch rule" "$(sed "s/$token/TOKEN/g" "$out/direct.log")"
-elif [ "$code" != 200 ] || [ "$direct_got" != "$direct_head" ]; then
-  bad "the forge holds the account's push on agent/direct" "HTTP $code, $direct_got, want $direct_head"
 else
-  pass "the forge refuses the account's push to main, and takes agent/direct"
+  pass "the forge refuses the account's push to main, by its branch rule"
 fi
 
 pvc=$(kc -n "$namespace" get pod "$pod" -o json |
@@ -671,4 +732,9 @@ pvc_gone() { ! kc -n "$namespace" get pvc "$pvc" > /dev/null 2>&1; }
 wait_until 60 claim_gone || fail "the claim is gone after stop"
 wait_until 90 pvc_gone || fail "the session's volume claim $pvc is gone after stop"
 pass "the claim and the volume claim $pvc are gone"
-[ "$failures" -eq 0 ] || fail "$failures security check(s) failed; their FAIL lines are above"
+printf '%d passed, %d failed, %d skipped\n' "$passed" "$failures" "${#skipped[@]}"
+[ ${#skipped[@]} -eq 0 ] || printf 'skipped: %s\n' "${skipped[@]}"
+[ "$failures" -eq 0 ] || fail "$failures check(s) failed; their FAIL lines are above"
+if [ ${#skipped[@]} -gt 0 ] && [ "${RELEVE_E2E_NO_SKIP:-0}" = 1 ]; then
+  fail "${#skipped[@]} check(s) skipped with RELEVE_E2E_NO_SKIP=1"
+fi

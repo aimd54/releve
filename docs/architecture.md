@@ -345,3 +345,10 @@ timing out where a control pod outside any policy gets through; the
 proxy taking a listed host and refusing the rest; a session user's
 rules matching the Role; and flush rebasing the state repository
 through the gate.
+
+Each check prints its own line, `ok`, `FAIL` or `skip` with a reason,
+and the run ends with the counts and the names of the skipped checks;
+it fails when any check failed. The control pod probes the internet
+targets once: where outbound traffic is restricted, a check whose
+target it does not reach is skipped by name and the rest still run.
+CI sets `RELEVE_E2E_NO_SKIP=1`, which fails the run on any skip.

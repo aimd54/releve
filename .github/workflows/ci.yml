@@ -267,6 +267,8 @@ jobs:
         run: ci/scripts/install-chart-tools
       - name: Run the lifecycle on kind
         run: make test-e2e
+        env:
+          RELEVE_E2E_NO_SKIP: "1"
 
   govulncheck:
     name: Vulnerability scan
