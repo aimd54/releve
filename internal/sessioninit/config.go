@@ -146,7 +146,7 @@ func (c Config) validate() error {
 	}
 	switch {
 	case c.Agent == AgentClaude && (c.Interface == InterfaceRemoteControl || c.Interface == InterfaceTerminal):
-	case c.Agent == AgentOpencode && c.Interface == InterfaceOpencodeWeb:
+	case c.Agent == AgentOpencode && (c.Interface == InterfaceOpencodeWeb || c.Interface == InterfaceTerminal):
 	default:
 		return fmt.Errorf("sessioninit: agent %q with interface %q is not supported", c.Agent, c.Interface)
 	}

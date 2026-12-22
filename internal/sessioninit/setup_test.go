@@ -82,7 +82,7 @@ func TestSetupClaudeWithoutStateWritesOnlyTheFirstRunState(t *testing.T) {
 
 func TestSetupOpencodeKeepsItsPassword(t *testing.T) {
 	c := Config{
-		Home: t.TempDir(), Agent: AgentOpencode, StateRepo: "team/state", GelleeDir: "/opt/gellee",
+		Home: t.TempDir(), Agent: AgentOpencode, Interface: InterfaceOpencodeWeb, StateRepo: "team/state", GelleeDir: "/opt/gellee",
 		ModelGateway: "http://gateway.invalid:8080/v1", ModelName: "local/qwen", ModelContext: 131072, ModelOutput: 16384,
 	}
 	p1, err := SetupOpencode(c)
@@ -113,6 +113,30 @@ func TestSetupOpencodeKeepsItsPassword(t *testing.T) {
 	}
 	if got := mode(t, cfg); got != 0o600 {
 		t.Errorf("config mode %v", got)
+	}
+	if _, err := os.Lstat(filepath.Join(c.Home, ".claude", "skills", "handoff")); err != nil {
+		t.Errorf("skill link: %v", err)
+	}
+}
+
+func TestSetupOpencodeInTheTerminalMakesNoPassword(t *testing.T) {
+	c := Config{
+		Home: t.TempDir(), Agent: AgentOpencode, Interface: InterfaceTerminal, StateRepo: "team/state", GelleeDir: "/opt/gellee",
+		ModelGateway: "http://gateway.invalid:8080/v1", ModelName: "local/qwen", ModelContext: 131072, ModelOutput: 16384,
+	}
+	p, err := SetupOpencode(c)
+	if err != nil || p != "" {
+		t.Errorf("password %q, %v, want none", p, err)
+	}
+	if _, err := os.Lstat(c.OpencodePasswordFile()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("password file: %v, want none", err)
+	}
+	if m := readJSON(t, filepath.Join(c.Home, ".config", "opencode", "opencode.jsonc")); at(m, "model") != "releve/default" {
+		t.Errorf("config: %v", m)
+	}
+	plugin := filepath.Join(c.Home, ".config", "opencode", "plugins", "gellee-status.ts")
+	if got, err := os.Readlink(plugin); err != nil || got != "/opt/gellee/opencode/gellee-status.ts" {
+		t.Errorf("plugin link: %q, %v", got, err)
 	}
 	if _, err := os.Lstat(filepath.Join(c.Home, ".claude", "skills", "handoff")); err != nil {
 		t.Errorf("skill link: %v", err)
@@ -151,7 +175,7 @@ func TestSetupClaudeKeepsADirectoryAtTheSkillPath(t *testing.T) {
 }
 
 func TestSetupOpencodeRefusesACorruptPassword(t *testing.T) {
-	c := Config{Home: t.TempDir(), Agent: AgentOpencode, ModelGateway: "http://g.invalid", ModelName: "m", ModelContext: 1, ModelOutput: 1}
+	c := Config{Home: t.TempDir(), Agent: AgentOpencode, Interface: InterfaceOpencodeWeb, ModelGateway: "http://g.invalid", ModelName: "m", ModelContext: 1, ModelOutput: 1}
 	file := filepath.Join(c.Home, ".config", "releve", "opencode-password")
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)

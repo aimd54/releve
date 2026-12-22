@@ -50,8 +50,9 @@ func SetupClaude(c Config, s session.Session, ws string) error {
 	return linkSkill(c)
 }
 
-// SetupOpencode writes opencode's configuration and returns the server
-// password, generated at the first start and kept on the volume.
+// SetupOpencode writes opencode's configuration and, for the web
+// interface, returns the server password, generated at the first start
+// and kept on the volume.
 func SetupOpencode(c Config) (string, error) {
 	dir := filepath.Join(c.Home, ".config", "opencode")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -71,6 +72,9 @@ func SetupOpencode(c Config) (string, error) {
 		if err := linkPlugin(c); err != nil {
 			return "", err
 		}
+	}
+	if c.Interface != InterfaceOpencodeWeb {
+		return "", nil
 	}
 	return password(c.OpencodePasswordFile())
 }

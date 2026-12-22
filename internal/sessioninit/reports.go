@@ -135,7 +135,12 @@ func Logout(ctx context.Context, c Config) report.Logout {
 // first start created; it never creates one. The report names the
 // session's checkout when the annotations can be read, and says that
 // opencode is starting until the password exists and the server answers.
+// A session on the terminal interface has no password and is never
+// starting: its report is an error.
 func ReadPassword(ctx context.Context, c Config) report.Password {
+	if c.Interface == InterfaceTerminal {
+		return report.Password{Error: "the session has no web interface: reach its terminal with releve attach"}
+	}
 	data, err := os.ReadFile(c.OpencodePasswordFile())
 	if err != nil {
 		return report.Password{Error: err.Error(), Starting: errors.Is(err, fs.ErrNotExist)}

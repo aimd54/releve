@@ -5,7 +5,9 @@
 # Checks the session images: user 1000 with HOME at /home/session,
 # session-init under tini, the pinned agent, mise and gellee, and that
 # opencode with session-init's configuration offers the gateway's model
-# alone, and that mise reuses an installed tool without network.
+# alone, that its terminal interface runs in tmux with a private server
+# on 127.0.0.1 that ends with it, and that mise reuses an installed tool
+# without network.
 set -euo pipefail
 
 usage="usage: test-session-image.sh CLAUDE_IMAGE OPENCODE_IMAGE"
@@ -62,6 +64,33 @@ cfg=$(dirname "$0")/../internal/sessioninit/testdata/opencode.jsonc
 models=$(docker run --rm -i --network none -e OPENCODE_DISABLE_MODELS_FETCH=1 --entrypoint sh "$opencode_image" -c \
   'mkdir -p ~/.config/opencode && cat >~/.config/opencode/opencode.jsonc && opencode models --standalone' <"$cfg") || fail "opencode models failed: $models"
 [ "$models" = releve/default ] || fail "opencode offers models outside the gateway: $models"
+# opencode started in tmux as session-init starts its terminal interface:
+# it draws its prompt with no earlier conversation to continue, its one
+# listener is a private server on 127.0.0.1 whose API wants a password,
+# and the server ends with the tmux session.
+# shellcheck disable=SC2016 # expanded by the container's shell
+terminal=$(docker run --rm -i --network none -e OPENCODE_DISABLE_MODELS_FETCH=1 -e OPENCODE_DISABLE_AUTOUPDATE=1 \
+  --entrypoint /usr/bin/tini "$opencode_image" -- bash -c '
+    mkdir -p ~/.config/opencode ~/w && cat >~/.config/opencode/opencode.jsonc && git init -q ~/w
+    listeners() { cat /proc/net/tcp /proc/net/tcp6 | while read -r _ at _ state _; do [ "$state" != 0A ] || echo "$at"; done; }
+    drawn() { tmux capture-pane -p -t releve | grep -q "Model gateway"; }
+    processes() { cat /proc/[0-9]*/comm 2>/dev/null | grep -c "^opencode" || true; }
+    tmux new-session -d -s releve -x 200 -y 50 -c ~/w -- opencode --standalone --continue
+    for _ in $(seq 60); do drawn && [ -n "$(listeners)" ] && break; sleep 1; done
+    if ! drawn; then echo "no prompt:"; tmux capture-pane -p -t releve; exit 1; fi
+    at=$(listeners)
+    [[ $at =~ ^0100007F:([0-9A-F]{4})$ ]] || { echo "listeners: $at"; exit 1; }
+    exec 3<>"/dev/tcp/127.0.0.1/$((16#${BASH_REMATCH[1]}))"
+    printf "GET /api/session HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n" >&3
+    read -r _ code _ <&3
+    exec 3>&-
+    [ "$code" = 401 ] || { echo "the API without a password: $code"; exit 1; }
+    [ "$(processes)" -ge 2 ] || { echo "opencode processes: $(processes)"; exit 1; }
+    tmux kill-session -t releve
+    for _ in $(seq 10); do [ "$(processes)" = 0 ] && break; sleep 1; done
+    [ "$(processes)$(listeners)" = 0 ] || { echo "after the tmux session: $(processes) processes, listeners $(listeners)"; exit 1; }
+    echo ok' <"$cfg" 2>&1) || fail "opencode in the terminal: $terminal"
+[ "$terminal" = ok ] || fail "opencode in the terminal: $terminal"
 # A tool a warm pod installed on the session volume serves a project's
 # mise install, exact or by prefix, without network.
 vol=releve-test-mise-$$
@@ -77,4 +106,4 @@ for want in 4.54.3 4.54; do
     fail "mise install without network did not reuse the installed yq for $want: $out"
   case $out in *"version v4.54.3"*) ;; *) fail "mise ran another yq for $want: $out" ;; esac
 done
-echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone, mise reusing installed tools offline, gellee v0.5.0 and its opencode plugin"
+echo "session images ok: uid 1000, tini and session-init, Claude Code 2.1.337 with its network switches, opencode 2.4.5 offering the gateway's model alone and its terminal's server ending with it, mise reusing installed tools offline, gellee v0.5.0 and its opencode plugin"

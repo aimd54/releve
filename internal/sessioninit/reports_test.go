@@ -339,6 +339,14 @@ func TestReadPasswordSaysOpencodeIsStartingUntilItAnswers(t *testing.T) {
 	}
 }
 
+func TestReadPasswordOfATerminalSessionIsNeverStarting(t *testing.T) {
+	c := Config{Home: t.TempDir(), Agent: AgentOpencode, Interface: InterfaceTerminal, OpencodePort: 4096}
+	p := ReadPassword(context.Background(), c)
+	if p.Starting || p.Secret != "" || p.Port != 0 || !strings.Contains(p.Error, "releve attach") {
+		t.Errorf("password report %+v, want an error naming releve attach", p)
+	}
+}
+
 func TestReadPasswordNamesTheCheckout(t *testing.T) {
 	home := t.TempDir()
 	c := Config{Home: home, AnnotationsFile: filepath.Join(home, "annotations"), OpencodePort: 4096}

@@ -68,6 +68,16 @@ Once:
 | `rbac.subjects` | Who may run sessions |
 | `profiles.<name>` | See `values.yaml` for each field |
 
+A profile's `interface` depends on its agent; the schema refuses any
+other pair:
+
+| `agent` | `interface` | Reached with |
+| --- | --- | --- |
+| `claude-code` | `remote-control` | the claude.ai app, `releve open` for its link |
+| `claude-code` | `terminal` | `releve attach` |
+| `opencode` | `opencode-web` | `releve open`, a browser signed in to `opencode serve` |
+| `opencode` | `terminal` | `releve attach`; no web interface, port or password to reach |
+
 Allowlists hold host names only: an IP literal, a port or a glob other
 than a leading `*.` fails the render. Claude Code profiles get
 Anthropic's API and login hosts added. Values belonging to an

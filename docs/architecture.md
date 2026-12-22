@@ -37,7 +37,8 @@ Interfaces in the first version:
   `opencode serve` (its API and web interface, behind a password) and
   opens a browser signed in to it. No ingress until an authenticated
   route for a mobile client is added.
-- Any session can be reached with `attach`, the tmux terminal.
+- Any session can be reached with `attach`, the tmux terminal. A profile
+  whose interface is `terminal`, for either agent, has no other.
 
 releve runs no server of its own: the CLI creates claims with the
 user's cluster credentials, and Agent Sandbox's controller reconciles
@@ -226,8 +227,9 @@ every start of the pod it:
    configuration, with the model gateway as its only provider: a policy
    denies every other provider, opencode's built-in free models
    included, so a default model that cannot load falls back within the
-   gateway and never outside it; then the same skill, gellee's plugin that adds the project's status to every
-   request, and a server password generated once, in
+   gateway and never outside it; then the same skill, gellee's plugin
+   that adds the project's status to every request, and, for the web
+   interface, a server password generated once, in
    `~/.config/releve/opencode-password`;
 6. runs `mise install` when the project has any configuration file
    mise reads from its root: a `.tool-versions`, a `mise.toml` or
@@ -240,12 +242,20 @@ every start of the pod it:
 7. for Claude Code, waits for a login, then continues the workspace's
    last conversation if there is one;
 8. starts the agent in the tmux session `releve`, and exits with an
-   error when that session ends, so that the pod restarts it. opencode
-   gets its password as `OPENCODE_PASSWORD`, which is then removed from
+   error when that session ends, so that the pod restarts it. For the
+   web interface the agent is `opencode serve`, which gets its password
+   as `OPENCODE_PASSWORD`; the variable is then removed from
    tmux's global environment so that later tmux windows do not inherit
    it. The tmux server's process environment and `opencode serve`'s own
    keep the variable, so the agent and its tools can still read the
-   password.
+   password. For the terminal it is `opencode --standalone --continue`,
+   which continues the workspace's last conversation if there is one.
+   opencode's terminal interface is a client of a server in every mode:
+   with `--standalone` that server is its own child, on a random port of
+   127.0.0.1, behind a password opencode makes for each run and passes
+   to it, and it ends with the interface. Without the flag it would be a
+   background service that outlives the tmux session. releve neither
+   knows that port nor forwards to it.
 
 On SIGTERM or SIGINT it stops tmux and exits 0.
 
@@ -278,7 +288,7 @@ the branch as flags, so neither falls back to an environment variable.
 | --- | --- | --- |
 | `RELEVE_ANNOTATIONS` | The pod's downward API annotations file | required |
 | `RELEVE_AGENT` | `claude-code` or `opencode` | required |
-| `RELEVE_INTERFACE` | `remote-control` or `terminal` for Claude Code, `opencode-web` for opencode | required |
+| `RELEVE_INTERFACE` | `remote-control` or `terminal` for Claude Code, `opencode-web` or `terminal` for opencode | required |
 | `RELEVE_FORGE_URL` | The forge's base URL | required |
 | `RELEVE_GATE_URL` | The push gate's base URL, `http` only (the bats suite's build, tag `testgate`, also accepts `file:`) | `http://127.0.0.1:8099` |
 | `RELEVE_STATE_REPO`, `RELEVE_STATE_BRANCH` | gellee's state repository, `owner/name`, and its branch | none, `main` |
@@ -287,7 +297,7 @@ the branch as flags, so neither falls back to an environment variable.
 | `RELEVE_COMMITTER_NAME`, `RELEVE_COMMITTER_EMAIL` | Their committer, the forge account | required |
 | `RELEVE_MODEL_GATEWAY`, `RELEVE_MODEL_NAME` | opencode: the OpenAI-compatible base URL and the model's id there | required for opencode |
 | `RELEVE_MODEL_CONTEXT`, `RELEVE_MODEL_OUTPUT` | opencode: the model's limits, in tokens | 131072, 16384 |
-| `RELEVE_OPENCODE_PORT` | `opencode serve`'s port on 127.0.0.1 | 4096 |
+| `RELEVE_OPENCODE_PORT` | `opencode serve`'s port on 127.0.0.1, for the web interface | 4096 |
 | `RELEVE_GELLEE_DIR` | gellee's `bin`, `lib` and `skills` | `/opt/gellee`, set by the image |
 | `RELEVE_TOOLS` | mise tools to install before the claim, `name@version` separated by spaces, from the profile's `tools` | none |
 | `RELEVE_POLL` | Interval between checks while waiting | `1s` |
@@ -385,10 +395,11 @@ and its agent and interface by the template's annotations. `attach`
 opens the agent's tmux session; `open` waits until `opencode serve`
 answers in the pod, for up to `--timeout`, then port-forwards to it and
 prints its address and password and the session's checkout, or
-prints a Claude session's Remote Control link. The address carries the
-password as `auth_token`, which opencode's web app reads and removes
-from the address bar. `list` shows every session with its profile,
-branch, age and whether its work is pushed.
+prints a Claude session's Remote Control link; on a session whose
+interface is the terminal it fails and names `attach`. The address
+carries the password as `auth_token`, which opencode's web app reads and
+removes from the address bar. `list` shows every session with its
+profile, branch, age and whether its work is pushed.
 
 What needs the pod's own paths runs as a `session-init` subcommand
 through `kubectl exec`, printing a JSON report:
@@ -398,7 +409,7 @@ through `kubectl exec`, printing a JSON report:
 | `check` | after fetching `origin` with pruning: changed and untracked paths, commits that no `origin` branch holds, stashes |
 | `flush` | `gellee flush --json` for the session's project: each store delivered, its last push time, commits not pushed |
 | `logout` | `claude auth logout`, and the credentials file removed and checked gone |
-| `password` | `opencode serve`'s user, password and port, the session's checkout, and whether the server is still starting |
+| `password` | `opencode serve`'s user, password and port, the session's checkout, and whether the server is still starting; for the terminal interface, an error that names `attach` |
 | `link` | the last Remote Control link in the agent's terminal |
 
 `stop` refuses while `check` reports anything to lose or cannot run,

@@ -192,10 +192,15 @@ func TestOpenPrintsTheRemoteControlLink(t *testing.T) {
 }
 
 func TestOpenATerminalSessionPointsToAttach(t *testing.T) {
-	h := newHarness(t)
-	reachFixture(h, "claude-code", "terminal")
-	err := h.app.Open(context.Background(), OpenOptions{Name: sessionName})
-	if err == nil || !strings.Contains(err.Error(), "releve attach "+sessionName) {
-		t.Errorf("err = %v", err)
+	for _, agent := range []string{"claude-code", "opencode"} {
+		h := newHarness(t)
+		reachFixture(h, agent, "terminal")
+		err := h.app.Open(context.Background(), OpenOptions{Name: sessionName})
+		if err == nil || !strings.Contains(err.Error(), "releve attach "+sessionName) {
+			t.Errorf("%s: err = %v", agent, err)
+		}
+		if c := append(h.fake.Calls("exec"), h.fake.Calls("port-forward")...); len(c) != 0 {
+			t.Errorf("%s: open reached into the pod: %+v", agent, c)
+		}
 	}
 }

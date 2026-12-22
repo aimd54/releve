@@ -294,6 +294,20 @@ profiles:
     egress: [proxy.golang.org, sum.golang.org]
 ```
 
+An opencode profile's `interface` is `opencode-web`, which `releve open`
+reaches in a browser, or `terminal`, which runs opencode's own terminal
+interface and is reached with `releve attach` alone:
+
+```yaml
+profiles:
+  qwen:
+    interface: terminal
+```
+
+Leave `releve attach` with tmux's detach keys, Ctrl-B then D. Quitting
+opencode ends the tmux session; the container then restarts, and
+opencode continues the same conversation.
+
 A profile's `tools` names mise tools and versions, as a `mise.toml`'s
 `[tools]` table does, with each version quoted:
 

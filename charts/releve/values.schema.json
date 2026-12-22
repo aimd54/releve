@@ -193,7 +193,7 @@
         },
         {
           "if": { "properties": { "agent": { "const": "opencode" } } },
-          "then": { "properties": { "model": { "type": "object" }, "interface": { "const": "opencode-web" } } }
+          "then": { "properties": { "model": { "type": "object" }, "interface": { "enum": ["opencode-web", "terminal"] } } }
         }
       ]
     }

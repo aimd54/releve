@@ -186,8 +186,7 @@ setup() {
 }
 
 @test "opencode serves on localhost with the gateway's model and a password kept across restarts" {
-  export RELEVE_AGENT=opencode RELEVE_INTERFACE=opencode-web
-  export RELEVE_MODEL_GATEWAY=http://gateway.invalid:8080/v1 RELEVE_MODEL_NAME=local/qwen
+  opencode_session opencode-web
   annotate
   start_init
   wait_for 30 agent_started
@@ -220,6 +219,29 @@ setup() {
   start_init
   wait_for 30 agent_started
   grep -qx "env: OPENCODE_PASSWORD=$pw" "$RELEVE_STUB_LOG"
+}
+
+@test "opencode in the terminal: its own server, no password, and the web interface's setup" {
+  opencode_session terminal go@1.27.4
+  start_init
+  wait_for 30 grep -qx "mise: install go@1.27.4 | cwd: $HOME" "$RELEVE_STUB_LOG"
+  run ! tmux has-session -t releve
+  annotate
+  wait_for 30 agent_started
+  tmux has-session -t releve
+  [ "$(grep '^agent: ' "$RELEVE_STUB_LOG")" = 'agent: opencode --standalone --continue' ]
+  grep -qx "cwd: $WS" "$RELEVE_STUB_LOG"
+  grep -qx "mise: install | cwd: $WS" "$RELEVE_STUB_LOG"
+  run ! grep -q OPENCODE_PASSWORD "$RELEVE_STUB_LOG"
+  [ ! -e "$HOME/.config/releve/opencode-password" ]
+  grep -qx 'env: OPENCODE_DISABLE_MODELS_FETCH=1' "$RELEVE_STUB_LOG"
+  grep -qx 'env: GELLEE_SESSION_START=/opt/gellee/bin/gellee-session-start' "$RELEVE_STUB_LOG"
+  grep -qx 'env: GELLEE_MEMORIES_BRANCH=releve/s1' "$RELEVE_STUB_LOG"
+  [ "$(jq -r '.providers.releve.models.default.modelID' "$HOME/.config/opencode/opencode.jsonc")" = local/qwen ]
+  [ "$(readlink "$HOME/.config/opencode/plugins/gellee-status.ts")" = /opt/gellee/opencode/gellee-status.ts ]
+  [ "$(cat "$HOME/.claude/CLAUDE.md")" = 'global rules' ]
+  [ "$(cat "$(memory fact.md)")" = 'the fact' ]
+  [ "$(session-init password | jq -r '[(.starting // false), (.error | test("releve attach"))] | join(" ")')" = 'false true' ]
 }
 
 @test "refuses a branch outside agent/ and clones nothing" {

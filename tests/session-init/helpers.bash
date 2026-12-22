@@ -105,6 +105,12 @@ login() {
     >"$HOME/.claude/.credentials.json"
 }
 
+# opencode_session INTERFACE [TOOLS]: an opencode profile's variables.
+opencode_session() {
+  export RELEVE_AGENT=opencode RELEVE_INTERFACE=$1 RELEVE_TOOLS=${2:-}
+  export RELEVE_MODEL_GATEWAY=http://gateway.invalid:8080/v1 RELEVE_MODEL_NAME=local/qwen
+}
+
 start_init() {
   session-init >>"$BATS_TEST_TMPDIR/init.log" 2>&1 &
   INIT_PID=$!

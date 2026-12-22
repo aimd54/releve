@@ -98,19 +98,21 @@ func TestStartClaimsWaitsAndLogsClaudeIn(t *testing.T) {
 }
 
 func TestStartOpencodeNeedsNoLogin(t *testing.T) {
-	h := newHarness(t)
-	h.fake.On(getByKey, kubetest.Result{Out: claimtest.List()})
-	h.fake.On("create", kubetest.Result{Out: readyClaim.JSON()})
-	h.fake.On(getClaim, kubetest.Result{Out: readyClaim.JSON()})
-	h.fake.On(getPod, kubetest.Result{Out: claimtest.List(runningPod("opencode", "opencode-web").JSON())})
-	if err := h.app.Start(context.Background(), opts); err != nil {
-		t.Fatal(err)
-	}
-	if c := h.fake.Calls("exec"); len(c) != 0 {
-		t.Errorf("exec calls = %+v", c)
-	}
-	if !strings.Contains(h.stdout.String(), "releve open "+sessionName) {
-		t.Errorf("stdout = %q", h.stdout.String())
+	for iface, command := range map[string]string{"opencode-web": "releve open ", "terminal": "releve attach "} {
+		h := newHarness(t)
+		h.fake.On(getByKey, kubetest.Result{Out: claimtest.List()})
+		h.fake.On("create", kubetest.Result{Out: readyClaim.JSON()})
+		h.fake.On(getClaim, kubetest.Result{Out: readyClaim.JSON()})
+		h.fake.On(getPod, kubetest.Result{Out: claimtest.List(runningPod("opencode", iface).JSON())})
+		if err := h.app.Start(context.Background(), opts); err != nil {
+			t.Fatalf("%s: %v", iface, err)
+		}
+		if c := h.fake.Calls("exec"); len(c) != 0 {
+			t.Errorf("%s: exec calls = %+v", iface, c)
+		}
+		if !strings.Contains(h.stdout.String(), "reach it with "+command+sessionName) {
+			t.Errorf("%s: stdout = %q", iface, h.stdout.String())
+		}
 	}
 }
 

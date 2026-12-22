@@ -90,7 +90,7 @@ func run(ctx context.Context, c Config, logf func(string, ...any)) error {
 	if err := StartAgent(ctx, ws, Command(c, s, resume), extra); err != nil {
 		return err
 	}
-	if c.Agent == AgentOpencode {
+	if c.Interface == InterfaceOpencodeWeb {
 		// opencode has read its password; later tmux windows do not get it.
 		if out, err := exec.CommandContext(ctx, "tmux", "set-environment", "-g", "-u", "OPENCODE_PASSWORD").CombinedOutput(); err != nil {
 			_ = exec.Command("tmux", "kill-server").Run()

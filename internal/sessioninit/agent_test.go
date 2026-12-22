@@ -16,6 +16,7 @@ func TestCommand(t *testing.T) {
 	rc := Config{Agent: AgentClaude, Interface: InterfaceRemoteControl}
 	term := Config{Agent: AgentClaude, Interface: InterfaceTerminal}
 	oc := Config{Agent: AgentOpencode, Interface: InterfaceOpencodeWeb, OpencodePort: 4096}
+	ocTerm := Config{Agent: AgentOpencode, Interface: InterfaceTerminal, OpencodePort: 4096}
 	for _, c := range []struct {
 		name   string
 		c      Config
@@ -27,6 +28,7 @@ func TestCommand(t *testing.T) {
 		{"claude in the terminal", term, false, "claude"},
 		{"claude in the terminal, resumed", term, true, "claude --continue"},
 		{"opencode", oc, true, "opencode serve --hostname 127.0.0.1 --port 4096"},
+		{"opencode in the terminal", ocTerm, false, "opencode --standalone --continue"},
 	} {
 		if got := strings.Join(Command(c.c, s, c.resume), " "); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
@@ -48,10 +50,14 @@ func TestEnv(t *testing.T) {
 	if got := Env(noState, s, ""); !slices.Equal(got, switches) {
 		t.Errorf("claude without state: %v", got)
 	}
-	oc := Config{Home: "/home/session", Agent: AgentOpencode}
+	oc := Config{Home: "/home/session", Agent: AgentOpencode, Interface: InterfaceOpencodeWeb}
 	want := []string{"OPENCODE_PASSWORD" + "=pw", "OPENCODE_DISABLE_MODELS_FETCH=1", "OPENCODE_DISABLE_AUTOUPDATE=1"}
 	if got := Env(oc, s, "pw"); !slices.Equal(got, want) {
 		t.Errorf("opencode: %v", got)
+	}
+	oc.Interface = InterfaceTerminal
+	if got := Env(oc, s, ""); !slices.Equal(got, want[1:]) {
+		t.Errorf("opencode in the terminal: %v", got)
 	}
 	ocState := Config{Home: "/home/session", Agent: AgentOpencode, StateRepo: "team/state", GelleeDir: "/opt/gellee"}
 	if !slices.Contains(Env(ocState, s, "pw"), "GELLEE_SESSION_START=/opt/gellee/bin/gellee-session-start") {

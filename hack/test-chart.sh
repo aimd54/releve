@@ -79,6 +79,12 @@ refuse "Claude Code through a gateway" "at '/profiles/opus-claude/model'" \
   'profiles.opus-claude.model={"gateway":"http://gateway.invalid","name":"m"}'
 refuse "opencode on Remote Control" "at '/profiles/qwen-opencode/interface'" \
   'profiles.qwen-opencode.interface="remote-control"'
+refuse "Claude Code on opencode's web interface" "at '/profiles/opus-claude/interface'" \
+  'profiles.opus-claude.interface="opencode-web"'
+refuse "a profile without an interface" "missing property 'interface'" \
+  'profiles.bare={"agent":"opencode","model":{"gateway":"http://gateway.invalid","name":"m"}}'
+refuse "opencode in the terminal with the direct model" "at '/profiles/qwen-opencode/model'" \
+  'profiles.qwen-opencode.interface="terminal"' 'profiles.qwen-opencode.model="direct"'
 refuse "opencode with the direct model" "at '/profiles/qwen-opencode/model'" \
   'profiles.qwen-opencode.model="direct"'
 refuse "a tool version given as a number" "at '/profiles/opus-claude/tools/go'" \
@@ -277,6 +283,25 @@ expect "one warm pool per profile, on its template, recreating stale pods" \
 expect "warm pods: one by default, none when the profile asks" \
   "[$wp | .metadata.name + \"=\" + (.spec.replicas | tostring)] | join(\",\")" \
   "opus-claude=1,probe=1,qwen-opencode=0"
+# An opencode profile in the terminal: its interface differs from the web
+# profile's render, and nothing else does.
+if render --set-json 'profiles.qwen-opencode.interface="terminal"' > "$out/terminal.yaml" 2> "$out/terminal.err"; then
+  sed 's/opencode-web/terminal/' "$out/all.yaml" > "$out/terminal-want.yaml"
+  got=$(yq ea "$qt"' | [.metadata.annotations["releve.aimd54.github.io/interface"], .spec.podTemplate.metadata.annotations["releve.aimd54.github.io/interface"], ('"$sess"' | .env[] | select(.name == "RELEVE_INTERFACE") | .value)] | join(",")' "$out/terminal.yaml")
+  if [ "$got" = "terminal,terminal,terminal" ] && diff "$out/terminal-want.yaml" "$out/terminal.yaml" > "$out/terminal.diff"; then
+    echo "ok   opencode in the terminal renders the web profile's objects with its own interface"
+  else
+    echo "FAIL opencode in the terminal: interface $got, and a diff from the web profile's objects:"
+    sed 's/^/  /' "$out/terminal.diff"
+    fails=$((fails + 1))
+  fi
+else
+  echo "FAIL opencode in the terminal does not render:"
+  sed 's/^/  /' "$out/terminal.err"
+  fails=$((fails + 1))
+fi
+expect "a session pod declares no port and no probe" \
+  "[select(.kind == \"SandboxTemplate\") | $pod.containers[] | select(has(\"ports\") or has(\"readinessProbe\") or has(\"livenessProbe\") or has(\"startupProbe\"))] | length" "0"
 refuse "a profile with no image for its agent" "profile opus-claude: no session image" \
   'images.session={"claudeCode":""}'
 refuse "a CA ConfigMap without a key" "caConfigMap" 'forge.caConfigMap={"name":"forge-ca"}'

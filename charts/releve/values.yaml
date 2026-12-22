@@ -113,7 +113,9 @@ rbac:
 #   model: direct (Anthropic, claude-code only), or
 #          {gateway: <URL>, name: <model>, context: <tokens>, output: <tokens>}
 #          (opencode only; context and output are optional)
-#   interface: remote-control | terminal (claude-code), opencode-web (opencode)
+#   interface: remote-control | terminal (claude-code),
+#              opencode-web | terminal (opencode); a terminal session is
+#              reached with releve attach alone
 #   image: overrides images.session for this profile
 #   egress: host names the proxy allows beyond the agent's own; a leading
 #           "*." matches subdomains; IP literals and ports are refused

@@ -81,6 +81,19 @@ func TestConfigFromEnvOpencode(t *testing.T) {
 	}
 }
 
+func TestConfigFromEnvOpencodeInTheTerminal(t *testing.T) {
+	c, err := ConfigFromEnv(testEnv(map[string]string{
+		"RELEVE_AGENT": "opencode", "RELEVE_INTERFACE": "terminal",
+		"RELEVE_MODEL_GATEWAY": "http://gateway.invalid:8080/v1", "RELEVE_MODEL_NAME": "m",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Agent != AgentOpencode || c.Interface != InterfaceTerminal {
+		t.Errorf("got %+v", c)
+	}
+}
+
 func TestConfigFromEnvRefuses(t *testing.T) {
 	opencode := map[string]string{
 		"RELEVE_AGENT": "opencode", "RELEVE_INTERFACE": "opencode-web",
