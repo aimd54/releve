@@ -165,6 +165,9 @@ neither set nor check them. Set them before the first session.
 - **Give session volumes a StorageClass whose reclaim policy is
   `Delete`**, named by `storage.className`. `stop` deletes the claim and
   its volume; with `Retain`, the disk stays.
+- **Prefer a class that enforces a claim's size.** Some provisioners keep
+  volumes on the node's own disk without enforcing it, and a session's
+  home directory can then fill that disk.
 - **Encrypt the disks under that class and leave session volumes out of
   backups.** In a Claude Code session the volume holds the Claude login.
 - **Bind `rbac.subjects` only to people you trust with the forge

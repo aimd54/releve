@@ -89,6 +89,12 @@ storage:
   # storage: one mirror per repository, and the pushes in progress. The
   # kubelet evicts a pod that goes over.
   mirrorSize: 10Gi
+  # The session container's ephemeral-storage limit, for what a session
+  # keeps outside HOME, /tmp and its log included. The kubelet evicts a
+  # pod it measures over the limit; this is not a quota. A profile's
+  # resources.limits.ephemeral-storage overrides it. The chart requests
+  # no node storage for either size, so the scheduler reserves none.
+  scratchSize: 10Gi
 
 # The egress proxies, one per profile.
 proxy:
@@ -124,7 +130,10 @@ rbac:
 #   egress: host names the proxy allows beyond the agent's own; a leading
 #           "*." matches subdomains; IP literals and ports are refused
 #   secrets: Secret names mounted into the session container
-#   resources: the session container's requests and limits
+#   resources: the session container's requests and limits, in place of
+#              the chart's; without an ephemeral-storage limit it gets
+#              storage.scratchSize, and an ephemeral-storage request
+#              needs a limit beside it
 #   warm: warm pods kept ready (default 1; 0 cold-starts every claim)
 #   storageSize: overrides storage.size
 #   tools: mise tools a warm pod installs before its claim, as in a

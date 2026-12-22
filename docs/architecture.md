@@ -163,10 +163,34 @@ complete. The mirror lives in the pod's `gate-data` emptyDir, which is
 the node's ephemeral storage and not the session volume: a new pod
 fetches it again, and nothing of it counts against `storage.size`.
 `storage.mirrorSize`, 10Gi by default, limits that emptyDir: the kubelet
-evicts a pod that goes over. The chart sets no ephemeral-storage request
-or limit on the containers. A fetch that fails leaves no partial pack
-behind, and a gate that restarts clears what a killed one left. The gate's container has a memory limit of 1Gi and no
-CPU limit.
+evicts a pod that goes over. A fetch that fails leaves no partial pack
+behind, and a gate that restarts clears what a killed one left. The
+gate's container has a memory limit of 1Gi and no CPU limit.
+
+`storage.scratchSize`, 10Gi by default, is the session container's
+ephemeral-storage limit: the kubelet evicts a session whose files on the
+node's disk go over it. The home directory is on the session volume and
+does not count. The kubelet applies ephemeral-storage limits twice. It compares a
+container's writable layer and logs with that container's limit, and the
+whole pod, its disk-backed emptyDirs included, with the sum of the
+limits its containers set. A limit on the session container alone would
+therefore hold the mirrors to it as well, so the gate's container has a
+limit equal to `storage.mirrorSize`, and the pod's total is the two
+sizes together. The gate's logs and its `/tmp` count toward that total.
+On a node that keeps container images on a separate filesystem the
+kubelet leaves the writable layer out of the container's check, and only
+the pod's total applies to it.
+
+These limits are not quotas. The kubelet measures use periodically and
+counts the bytes of the files it can see: not a deleted file a process
+still holds open, and not the number of files. Against code that sets out
+to fill the disk, the node's own eviction thresholds remain the
+protection. A home directory on a volume whose provisioner keeps it on
+the node without enforcing its size can fill that disk too.
+
+Both containers request zero ephemeral storage. Without that, the API
+server would set each request to its limit, and a session pod would only
+fit a node with 20Gi to reserve.
 
 Measured on 2026-12-22 with the gate's image as built from this
 repository (git 2.56.1), 1Gi of memory and no swap, on a 32-CPU amd64

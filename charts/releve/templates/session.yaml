@@ -9,10 +9,18 @@ profiles, and the profile's own proxy. The push gate is a native sidecar
 holding the forge credential; the session container never mounts it.
 */ -}}
 {{- $defaultResources := dict "requests" (dict "cpu" "500m" "memory" "1Gi") "limits" (dict "memory" "4Gi") }}
+{{- $mirrorSize := .Values.storage.mirrorSize | default "10Gi" }}
+{{- /* An explicit zero request: without one, the API server copies the limit. */}}
+{{- $defaultDisk := dict "requests" (dict "ephemeral-storage" "0") "limits" (dict "ephemeral-storage" (.Values.storage.scratchSize | default "10Gi")) }}
 {{- range $name, $p := .Values.profiles }}
 {{- $proxyURL := printf "http://%s.%s.svc:3128" (include "releve.proxyName" $name) $.Release.Namespace }}
 {{- $noProxy := "127.0.0.1,localhost,.svc,.cluster.local" }}
 {{- $gateway := kindIs "map" $p.model }}
+{{- $resources := deepCopy ($p.resources | default $defaultResources) }}
+{{- if and (index ($resources.requests | default dict) "ephemeral-storage") (not (index ($resources.limits | default dict) "ephemeral-storage")) }}
+{{- fail (printf "profile %s: resources.requests sets ephemeral-storage, so resources.limits must set it too" $name) }}
+{{- end }}
+{{- $resources = merge $resources (deepCopy $defaultDisk) }}
 ---
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
@@ -129,8 +137,12 @@ spec:
             requests:
               cpu: 50m
               memory: 64Mi
+              ephemeral-storage: "0"
             limits:
               memory: 1Gi
+              # The kubelet holds the pod, gate-data included, to the sum
+              # of its containers' limits: this is the mirrors' share.
+              ephemeral-storage: {{ $mirrorSize }}
           securityContext:
             runAsUser: 65532
             runAsGroup: 65532
@@ -212,7 +224,7 @@ spec:
               value: {{ $noProxy | quote }}
             {{- end }}
           resources:
-            {{- toYaml ($p.resources | default $defaultResources) | nindent 12 }}
+            {{- toYaml $resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -238,7 +250,7 @@ spec:
                   fieldPath: metadata.annotations
         - name: gate-data
           emptyDir:
-            sizeLimit: {{ $.Values.storage.mirrorSize | default "10Gi" }}
+            sizeLimit: {{ $mirrorSize }}
         - name: gate-tmp
           emptyDir: {}
         - name: forge-credential

@@ -105,7 +105,8 @@
       "properties": {
         "className": { "type": "string" },
         "size": { "$ref": "#/definitions/quantity" },
-        "mirrorSize": { "$ref": "#/definitions/quantity" }
+        "mirrorSize": { "$ref": "#/definitions/nonzeroQuantity" },
+        "scratchSize": { "$ref": "#/definitions/nonzeroQuantity" }
       }
     },
     "proxy": {
@@ -137,6 +138,7 @@
     "dnsLabel": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
     "dnsSubdomain": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" },
     "quantity": { "type": "string", "pattern": "^[0-9]+(Ki|Mi|Gi|Ti)$" },
+    "nonzeroQuantity": { "type": "string", "pattern": "^[1-9][0-9]*(Ki|Mi|Gi|Ti)$" },
     "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
     "identity": {
       "type": "object",

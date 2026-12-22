@@ -23,11 +23,12 @@ fails=0
 
 render() { helm template releve "$chart" --namespace "$namespace" -f "$values" "$@"; }
 
-# expect DESCRIPTION EXPRESSION WANT: yq's EXPRESSION over every rendered
-# document must print exactly WANT.
+# expect DESCRIPTION EXPRESSION WANT [FILE]: yq's EXPRESSION over every
+# document of FILE, the render of the test values by default, must print
+# exactly WANT.
 expect() {
   local got
-  got=$(yq ea "$2" "$out/all.yaml")
+  got=$(yq ea "$2" "${4:-$out/all.yaml}")
   if [ "$got" = "$3" ]; then
     printf 'ok   %s\n' "$1"
   else
@@ -208,6 +209,37 @@ expect "the session volume is one RWO claim of the default size" \
   "home ReadWriteOnce 10Gi"
 expect "the gate's mirrors have a size limit" \
   "$st | $pod"' | .volumes[] | select(.name == "gate-data") | .emptyDir.sizeLimit' "10Gi"
+# Ephemeral storage. The kubelet holds the whole pod, its emptyDirs
+# included, to the sum of the containers' limits, so the gate's limit
+# carries the mirrors' share. A render that fails leaves its file empty
+# and fails the checks that read it.
+disk='.resources | [.requests["ephemeral-storage"], .limits["ephemeral-storage"]] | join(",")'
+expect "the session's ephemeral storage has a limit and requests none" \
+  "$st | $sess | $disk" "0,10Gi"
+expect "the gate's ephemeral-storage limit is the mirrors' size" \
+  "$st | $gate | $disk" "0,10Gi"
+render --set storage.scratchSize=3Gi --set storage.mirrorSize=25Gi > "$out/disk.yaml" || true
+expect "storage.scratchSize sets every session's limit" \
+  "[select(.kind == \"SandboxTemplate\") | $sess | .resources.limits[\"ephemeral-storage\"]] | join(\",\")" "3Gi,3Gi,3Gi" "$out/disk.yaml"
+expect "storage.mirrorSize sets the emptyDir's limit and the gate's" \
+  "$st | $pod"' | [(.volumes[] | select(.name == "gate-data") | .emptyDir.sizeLimit), (.initContainers[] | select(.name == "gate") | .resources.limits["ephemeral-storage"])] | join(",")' \
+  "25Gi,25Gi" "$out/disk.yaml"
+render --set-json 'profiles.opus-claude.resources={"requests":{"cpu":"2"},"limits":{"memory":"8Gi"}}' \
+  --set-json 'profiles.qwen-opencode.resources={"requests":{"ephemeral-storage":"1Gi"},"limits":{"ephemeral-storage":"40Gi"}}' \
+  > "$out/resources.yaml" || true
+expect "a profile that sets only cpu and memory keeps the storage limit" \
+  "$st | $sess"' | .resources | [.requests.cpu, .limits.memory, .requests["ephemeral-storage"], .limits["ephemeral-storage"]] | join(",")' \
+  "2,8Gi,0,10Gi" "$out/resources.yaml"
+expect "a profile's own storage request and limit replace the defaults" \
+  "$qt | $sess | $disk" "1Gi,40Gi" "$out/resources.yaml"
+expect "a profile without resources is unchanged by another's" \
+  'select(.kind == "SandboxTemplate" and .metadata.name == "probe") | '"$sess"' | .resources | [.requests.cpu, .requests.memory, .limits.memory, .limits["ephemeral-storage"]] | join(",")' \
+  "500m,1Gi,4Gi,10Gi" "$out/resources.yaml"
+refuse "a scratch size of zero" "at '/storage/scratchSize'" 'storage.scratchSize="0Gi"'
+refuse "a scratch size without a unit" "at '/storage/scratchSize'" 'storage.scratchSize="10"'
+refuse "a mirror size of zero" "at '/storage/mirrorSize'" 'storage.mirrorSize="0Gi"'
+refuse "a storage request without its limit" "profile opus-claude: .*ephemeral-storage" \
+  'profiles.opus-claude.resources={"requests":{"ephemeral-storage":"20Gi"}}'
 expect "a profile's storageSize overrides the default" \
   "$qt"' | .spec.volumeClaimTemplates[0].spec.resources.requests.storage' "20Gi"
 expect "the agent's container holds no forge credential" \

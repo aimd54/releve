@@ -65,6 +65,7 @@ Once:
 | `gatewayEgress` | NetworkPolicy egress rules that reach agentgateway |
 | `storage.className`, `storage.size` | The session volume; the push gate's mirrors are on the node's ephemeral storage instead |
 | `storage.mirrorSize` | The most a session's push gate may keep on the node's ephemeral storage, 10Gi by default; the kubelet evicts a pod that goes over |
+| `storage.scratchSize` | The session container's ephemeral-storage limit, 10Gi by default, for what a session keeps outside its home directory, `/tmp` and its log included; the kubelet evicts a pod it measures over the limit, which is [not a quota](../../docs/architecture.md#push-gate). A profile's `resources.limits.ephemeral-storage` overrides it |
 | `proxy.idleTimeout`, `proxy.resources` | The proxies |
 | `rbac.subjects` | Who may run sessions |
 | `profiles.<name>` | See `values.yaml` for each field |
@@ -78,6 +79,14 @@ other pair:
 | `claude-code` | `terminal` | `releve attach` |
 | `opencode` | `opencode-web` | `releve open`, a browser signed in to `opencode serve` |
 | `opencode` | `terminal` | `releve attach`; no web interface, port or password to reach |
+
+The kubelet evicts a session pod that it measures using more than
+`storage.mirrorSize` plus `storage.scratchSize` of its node's ephemeral
+storage. The pod requests
+none of it, so the scheduler places pods without counting their disk:
+size both values for the nodes and the number of sessions, or set
+`resources.requests.ephemeral-storage` on a profile, with its limit
+beside it, to reserve some.
 
 Allowlists hold host names only: an IP literal, a port or a glob other
 than a leading `*.` fails the render. Claude Code profiles get
