@@ -237,7 +237,8 @@ spec:
                 fieldRef:
                   fieldPath: metadata.annotations
         - name: gate-data
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: {{ $.Values.storage.mirrorSize | default "10Gi" }}
         - name: gate-tmp
           emptyDir: {}
         - name: forge-credential

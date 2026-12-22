@@ -27,7 +27,7 @@ type Handler struct {
 }
 
 // NewHandler returns the gate's HTTP handler, once every existing mirror
-// carries the current settings. The hooks directory must exist: the
+// is free of an earlier gate's remains and carries the current settings. The hooks directory must exist: the
 // handler logs the refusals the hook reports there. tokens mints the
 // forge credential in app mode and is nil otherwise.
 func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
@@ -40,7 +40,7 @@ func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 	}
 	f := c.ForgeConfig()
 	mirrors := NewMirrors(f)
-	if err := mirrors.ConfigureAll(context.Background()); err != nil {
+	if err := mirrors.Recover(context.Background()); err != nil {
 		return nil, err
 	}
 	if err := logRefusals(c); err != nil {

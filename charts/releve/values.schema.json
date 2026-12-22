@@ -104,7 +104,8 @@
       "required": ["size"],
       "properties": {
         "className": { "type": "string" },
-        "size": { "$ref": "#/definitions/quantity" }
+        "size": { "$ref": "#/definitions/quantity" },
+        "mirrorSize": { "$ref": "#/definitions/quantity" }
       }
     },
     "proxy": {

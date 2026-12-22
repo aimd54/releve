@@ -14,6 +14,10 @@ import (
 	"sync"
 )
 
+// creatingPrefix starts the name of a mirror's directory until the mirror
+// is configured.
+const creatingPrefix = ".creating-"
+
 // Mirrors keeps one bare mirror per repository under the root, one
 // refresh or push at a time per repository. Its git commands receive only the
 // variables inheritedEnv names, as the hook does.
@@ -48,9 +52,16 @@ func (m *Mirrors) lock(repo string) func() {
 
 // Refresh creates repo's mirror when it is missing, then fetches every
 // branch and tag from the forge, pruning what the forge no longer has.
+// When ctx ends before the mirror is free, Refresh does nothing. Once
+// started, it goes on after ctx ends: git killed during a fetch can leave
+// locks that make the next one fail.
 func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	unlock := m.lock(repo)
 	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("gate: the client left: %w", err)
+	}
+	ctx = context.WithoutCancel(ctx)
 	auth, err := ForgeEnv(m.cfg)
 	if err != nil {
 		return err
@@ -66,7 +77,59 @@ func (m *Mirrors) Refresh(ctx context.Context, repo string) error {
 	}
 	_, err = m.git(ctx, dir, auth, "fetch", "--quiet", "--prune", "--no-write-fetch-head", up,
 		"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
-	return err
+	if err != nil {
+		return errors.Join(err, removePartial(dir))
+	}
+	return nil
+}
+
+// removePartial removes the partial packs and objects that a failed fetch
+// leaves in the mirror at dir. A repack git runs in the background may
+// lose its temporary files to it: that repack fails, and the mirror keeps
+// its packs.
+func removePartial(dir string) error {
+	for _, pattern := range []string{"pack/tmp_*", "??/tmp_obj_*"} {
+		files, err := filepath.Glob(filepath.Join(dir, "objects", pattern))
+		if err != nil {
+			return fmt.Errorf("gate: %w", err)
+		}
+		for _, f := range files {
+			if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("gate: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// removeRemains removes what git commands killed with an earlier gate left
+// in the mirror at dir: locks, temporary files and the marks that keep a
+// pack from being repacked. No git command may be running in the mirror.
+// No branch or tag is matched: git refuses a ref name that ends in .lock.
+func removeRemains(dir string) error {
+	objects := filepath.Join(dir, "objects")
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		inObjects := strings.HasPrefix(p, objects+string(filepath.Separator))
+		if !strings.HasSuffix(name, ".lock") && (!inObjects || !strings.HasPrefix(name, "tmp_") &&
+			!strings.HasPrefix(name, ".tmp-") && !strings.HasSuffix(name, ".keep")) {
+			return nil
+		}
+		if err := os.RemoveAll(p); err != nil { //nolint:gosec // the gate alone writes here, and it serves nothing yet
+			return err
+		}
+		if d.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("gate: %w", err)
+	}
+	return nil
 }
 
 // create builds a bare mirror that serves pushes and partial clones,
@@ -79,7 +142,7 @@ func (m *Mirrors) create(ctx context.Context, dir, up string, auth []string) err
 	if err := os.MkdirAll(parent, 0o750); err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
-	tmp, err := os.MkdirTemp(parent, ".creating-")
+	tmp, err := os.MkdirTemp(parent, creatingPrefix)
 	if err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
@@ -125,14 +188,28 @@ func (m *Mirrors) configure(ctx context.Context, dir string) error {
 	return nil
 }
 
-// ConfigureAll writes the settings configure writes into every mirror
-// under the root, so mirrors an older gate created carry them too.
-func (m *Mirrors) ConfigureAll(ctx context.Context) error {
+// Recover readies the mirrors an earlier gate left under the root, before
+// any request is served: it removes what that gate's git commands left
+// when they were killed, unfinished mirrors included, and writes the
+// settings configure writes.
+func (m *Mirrors) Recover(ctx context.Context) error {
+	unfinished, err := filepath.Glob(filepath.Join(m.cfg.Root, "*", creatingPrefix+"*"))
+	if err != nil {
+		return fmt.Errorf("gate: %w", err)
+	}
+	for _, dir := range unfinished {
+		if err := os.RemoveAll(dir); err != nil {
+			return fmt.Errorf("gate: %w", err)
+		}
+	}
 	dirs, err := filepath.Glob(filepath.Join(m.cfg.Root, "*", "*.git"))
 	if err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
 	for _, dir := range dirs {
+		if err := removeRemains(dir); err != nil {
+			return err
+		}
 		if err := m.configure(ctx, dir); err != nil {
 			return err
 		}

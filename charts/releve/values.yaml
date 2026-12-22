@@ -85,6 +85,10 @@ gatewayEgress: []
 storage:
   className: ""
   size: 10Gi
+  # The most a session's push gate may keep on the node's ephemeral
+  # storage: one mirror per repository, and the pushes in progress. The
+  # kubelet evicts a pod that goes over.
+  mirrorSize: 10Gi
 
 # The egress proxies, one per profile.
 proxy:

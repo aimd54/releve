@@ -206,6 +206,8 @@ expect "HOME is the session volume" \
 expect "the session volume is one RWO claim of the default size" \
   "$st"' | .spec.volumeClaimTemplates[0] | .metadata.name + " " + .spec.accessModes[0] + " " + .spec.resources.requests.storage' \
   "home ReadWriteOnce 10Gi"
+expect "the gate's mirrors have a size limit" \
+  "$st | $pod"' | .volumes[] | select(.name == "gate-data") | .emptyDir.sizeLimit' "10Gi"
 expect "a profile's storageSize overrides the default" \
   "$qt"' | .spec.volumeClaimTemplates[0].spec.resources.requests.storage' "20Gi"
 expect "the agent's container holds no forge credential" \

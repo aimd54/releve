@@ -64,6 +64,7 @@ Once:
 | `dns.namespace`, `dns.podLabels` | Where cluster DNS runs |
 | `gatewayEgress` | NetworkPolicy egress rules that reach agentgateway |
 | `storage.className`, `storage.size` | The session volume; the push gate's mirrors are on the node's ephemeral storage instead |
+| `storage.mirrorSize` | The most a session's push gate may keep on the node's ephemeral storage, 10Gi by default; the kubelet evicts a pod that goes over |
 | `proxy.idleTimeout`, `proxy.resources` | The proxies |
 | `rbac.subjects` | Who may run sessions |
 | `profiles.<name>` | See `values.yaml` for each field |

@@ -164,10 +164,10 @@ func TestAFetchTheForgeNeverAnswersEnds(t *testing.T) {
 	f.pushed(dir, "alice/proj", "refs/heads/agent/t", head, "origin", "HEAD:refs/heads/agent/t")
 }
 
-// A client that leaves during a fetch frees the mirror for the next one,
-// long before the limit on the forge's silence.
-func TestAClientThatLeavesFreesTheMirror(t *testing.T) {
-	f, stall := stallFixture(t, "10m")
+// A fetch whose client left holds the mirror no longer than the limit on
+// the forge's silence: the next push goes through.
+func TestAFetchWithoutAClientEndsOnASilentForge(t *testing.T) {
+	f, stall := stallFixture(t, "2s")
 	dir := f.sessionClone()
 	head := f.commitFile(dir, "src/b.txt", "b\n")
 	stalled := stall("/info/refs")

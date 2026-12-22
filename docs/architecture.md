@@ -85,8 +85,11 @@ level with the forge.
 
 A fetch or a push ends when the forge has sent and taken nothing for
 `GATE_STALL_TIMEOUT`, one minute by default; one that is slow but moving
-goes on. The forge may have taken a push it did not confirm, so the
-refusal tells the client to fetch before pushing again.
+goes on. A fetch that has started goes on when its client leaves, so the
+next client finds the mirror up to date; a client that leaves while it
+waits for the mirror starts none. The forge may have taken a push it did
+not confirm, so the refusal tells the client to fetch before pushing
+again.
 
 A forge that buffers its responses counts as silent while it works on a
 push, its hooks included. Forgejo does: it holds git's response until
@@ -158,9 +161,11 @@ account matches it.
 The first ref advertisement for a repository waits until its mirror is
 complete. The mirror lives in the pod's `gate-data` emptyDir, which is
 the node's ephemeral storage and not the session volume: a new pod
-fetches it again, and nothing of it counts against `storage.size`. The
-chart sets no size limit on that emptyDir and no ephemeral-storage
-request or limit. The gate's container has a memory limit of 1Gi and no
+fetches it again, and nothing of it counts against `storage.size`.
+`storage.mirrorSize`, 10Gi by default, limits that emptyDir: the kubelet
+evicts a pod that goes over. The chart sets no ephemeral-storage request
+or limit on the containers. A fetch that fails leaves no partial pack
+behind, and a gate that restarts clears what a killed one left. The gate's container has a memory limit of 1Gi and no
 CPU limit.
 
 Measured on 2026-12-22 with the gate's image as built from this
