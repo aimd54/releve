@@ -63,7 +63,7 @@ Once:
 | `memory.repository` | The memory store |
 | `dns.namespace`, `dns.podLabels` | Where cluster DNS runs |
 | `gatewayEgress` | NetworkPolicy egress rules that reach agentgateway |
-| `storage.className`, `storage.size` | The session volume |
+| `storage.className`, `storage.size` | The session volume; the push gate's mirrors are on the node's ephemeral storage instead |
 | `proxy.idleTimeout`, `proxy.resources` | The proxies |
 | `rbac.subjects` | Who may run sessions |
 | `profiles.<name>` | See `values.yaml` for each field |

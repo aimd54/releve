@@ -152,6 +152,49 @@ memory repositories; the gate refuses a session repository whose owner
 differs from that owner, and it does not check that the installation's
 account matches it.
 
+### What a first fetch costs
+
+The first ref advertisement for a repository waits until its mirror is
+complete. The mirror lives in the pod's `gate-data` emptyDir, which is
+the node's ephemeral storage and not the session volume: a new pod
+fetches it again, and nothing of it counts against `storage.size`. The
+chart sets no size limit on that emptyDir and no ephemeral-storage
+request or limit. The gate's container has a memory limit of 1Gi and no
+CPU limit.
+
+Measured on 2026-12-22 with the gate's image as built from this
+repository (git 2.56.1), 1Gi of memory and no swap, on a 32-CPU amd64
+machine that was also running other work (load average 12 to 43), three
+runs each on an empty mirror. The forge was a local plain HTTP server,
+so the times hold git's work on both sides and no network time:
+
+| | git/git | kubernetes/kubernetes |
+| --- | --- | --- |
+| Branches and tags | 1031 | 1329 |
+| First ref advertisement | 30, 31, 33 s | 95, 98, 145 s |
+| Mirror, peak during the fetch | 333 MiB | 1386 MiB |
+| Mirror, final | 330 MiB | 1381 MiB |
+| Gate's peak anonymous memory, fetching | 208 MiB | 384 MiB |
+| Gate's peak anonymous memory, serving the session's clone | 241 MiB | 451 MiB |
+| Session's partial clone, after the mirror | 18 s | 30 to 41 s |
+| Session's checkout | 4 s | 9 to 12 s |
+| Workspace on the session volume | 196 MiB | 681 MiB |
+
+The page cache fills the rest of the memory limit and the kernel
+reclaims it; no process was killed for memory. The 145 s run is the one
+that met the highest load. For the network, one `git clone --mirror`
+over the internet, pull request refs included, took 40 s for git/git
+(617 MiB) and 190 s for kubernetes/kubernetes (3.8 GiB), about 20 MiB/s
+with the local work included. At that rate the transfer of the larger
+mirror would add about a minute.
+
+The chart's defaults hold at this size: memory peaks under half its
+limit, the workspace takes 7% of the default 10Gi volume, and the gate
+sets no total time limit on a fetch. A node needs free ephemeral storage
+for one mirror per repository in each session.
+
+The session's checkouts ran with git's `http.postBuffer` at 8 MiB.
+
 ## Session start
 
 `session-init` is the session container's entrypoint, under tini. On
