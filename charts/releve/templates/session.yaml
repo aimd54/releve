@@ -129,6 +129,10 @@ spec:
               value: {{ $.Values.state.branch | quote }}
             - name: GATE_MEMORY_REPO
               value: {{ $.Values.memory.repository | quote }}
+            {{- with $.Values.forge.stallTimeout }}
+            - name: GATE_STALL_TIMEOUT
+              value: {{ . | quote }}
+            {{- end }}
             {{- if $.Values.forge.caConfigMap }}
             - name: GIT_SSL_CAINFO
               value: /etc/releve-gate/forge-ca/ca.crt

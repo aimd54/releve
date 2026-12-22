@@ -121,8 +121,8 @@ The default of one minute fits a Forgejo without added hooks, and one
 whose hooks together end within about 45 seconds. For slower hooks, set the
 timeout above the longest time the forge works on a push once it has the
 objects, with a margin; output from the hook does not replace that. The
-chart does not set `GATE_STALL_TIMEOUT`, so its gates run with the
-default.
+chart sets `GATE_STALL_TIMEOUT` from `forge.stallTimeout`; left empty,
+its gates run with the default.
 
 git gets the forge credential from a helper, the gate's own binary
 started as `releve-credential`, which reads the credential's file when

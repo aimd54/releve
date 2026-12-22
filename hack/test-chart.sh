@@ -278,6 +278,13 @@ fi
 expect "the gate's configuration" \
   "$st | $gate"' | [.env[] | .name + "=" + .value] | join(",")' \
   "GATE_ANNOTATIONS=/etc/releve/annotations,GATE_ROOT=/var/lib/releve-gate/mirrors,GATE_HOOKS_DIR=/var/lib/releve-gate/hooks,GATE_FORGE_URL=https://forge.internal,GATE_FORGE_USER=releve-agent,GATE_TOKEN_FILE=/etc/releve-gate/credential/credential,GATE_STATE_REPO=team/state,GATE_STATE_BRANCH=main,GATE_MEMORY_REPO=team/memories,GIT_SSL_CAINFO=/etc/releve-gate/forge-ca/ca.crt"
+render --set forge.stallTimeout=2m30s > "$out/stall.yaml" || true
+expect "forge.stallTimeout sets the gate's timeout in every profile" \
+  "[select(.kind == \"SandboxTemplate\") | $(envval "$gate" GATE_STALL_TIMEOUT)] | join(\",\")" \
+  "2m30s,2m30s,2m30s" "$out/stall.yaml"
+for t in '"90"' '90' '"0s"' '"1500ms"' '"1.5m"' '"30s1m"' '"-1m"'; do
+  refuse "a stall timeout of $t" "at '/forge/stallTimeout'" "forge.stallTimeout=$t"
+done
 expect "the gate runs as its own user on a read-only root" \
   "$st | $gate"' | .securityContext | [(.runAsUser | tostring), (.readOnlyRootFilesystem | tostring)] | join(",")' "65532,true"
 expect "both containers read the annotations file" \

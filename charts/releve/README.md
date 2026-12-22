@@ -57,6 +57,7 @@ Once:
 | `forge.credentialSecret` | Secret and key holding the account's token, or the GitHub App's private key, created by hand |
 | `forge.githubApp` | `appId`, `installationId` and optionally `apiUrl` of a GitHub App, in place of the account's token |
 | `forge.caConfigMap` | ConfigMap name and key of the CA that signed the forge's certificate, for a forge behind a private CA; mounted into the push gate only |
+| `forge.stallTimeout` | How long the forge may stay silent before the gate ends a fetch or a push, in hours, minutes and seconds (`90s`, `2m30s`); empty uses the gate's default, one minute. [Slow hooks on the forge](../../docs/architecture.md#push-gate) need more |
 | `forge.egress` | NetworkPolicy egress rules that reach the forge |
 | `author`, `committer` | Name and email of the user and of the account |
 | `state.repository`, `state.branch` | gellee's state repository |

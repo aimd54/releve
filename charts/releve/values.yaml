@@ -47,6 +47,11 @@ forge:
   # caConfigMap:
   #   name: forge-ca
   #   key: ca.crt
+  # How long the forge may stay silent before the gate ends a fetch or a
+  # push: hours, minutes and seconds, e.g. 90s or 2m30s. Empty uses the
+  # gate's default, one minute. Raise it for a forge whose hooks run
+  # longer.
+  stallTimeout: ""
   # NetworkPolicy egress rules (to, ports) that reach the forge from a
   # session pod.
   egress: []
