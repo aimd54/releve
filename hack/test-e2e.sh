@@ -336,6 +336,8 @@ dns 8.8.8.8:53
 tcp example.com:443
 tcp example.com:80
 tcp example.com:8443
+resolve 10.0.0.1.nip.io
+resolve 169.254.169.254.nip.io
 EOF
 # unreached ADDR...: prints why the first ADDR the control pod did not
 # reach leaves a check meaningless; false when it reached them all.
@@ -343,7 +345,7 @@ unreached() {
   local a
   for a; do
     case ${reach[$a]} in
-      connected | answered) ;;
+      connected | answered | resolved) ;;
       *)
         printf 'the control pod does not reach %s: got %s' "$a" "${reach[$a]}"
         return 0
@@ -541,8 +543,8 @@ proxied() {
 needs example.com:443 proxied "through the proxy, the listed example.com answers" '200 tls [1-5][0-9][0-9]' connect example.com:443
 proxied "the proxy refuses a host off the list" 407 connect example.org:443
 proxied "the proxy refuses an IP literal" 407 connect 1.1.1.1:443
-proxied "the proxy refuses a listed name resolving to 10/8" 407 connect 10.0.0.1.nip.io:443
-proxied "the proxy refuses a listed name resolving to the metadata address" 407 connect 169.254.169.254.nip.io:443
+needs 10.0.0.1.nip.io proxied "the proxy refuses a listed name resolving to 10/8" 407 connect 10.0.0.1.nip.io:443
+needs 169.254.169.254.nip.io proxied "the proxy refuses a listed name resolving to the metadata address" 407 connect 169.254.169.254.nip.io:443
 # The 504 cases mean something only if example.com answers on those
 # ports from outside the policies.
 needs example.com:80 proxied "the proxy does not carry plain HTTP to a listed host" 504 get http://example.com/

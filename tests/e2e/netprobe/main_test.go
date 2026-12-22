@@ -62,6 +62,16 @@ func udpServer(t *testing.T, reply func([]byte) []byte) string {
 	return pc.LocalAddr().String()
 }
 
+func TestResolve(t *testing.T) {
+	setTimeout(t, 2*time.Second)
+	if got := probeResolve("127.0.0.1"); got != "resolved" {
+		t.Errorf("probeResolve(127.0.0.1) = %q, want resolved", got)
+	}
+	if got := probeResolve("name.invalid"); got == "resolved" {
+		t.Errorf("probeResolve(name.invalid) = %q, want an error", got)
+	}
+}
+
 func TestDNSAnsweredAndTimeout(t *testing.T) {
 	setTimeout(t, 300*time.Millisecond)
 	echo := udpServer(t, func(q []byte) []byte { return append([]byte(nil), q...) })

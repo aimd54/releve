@@ -7,6 +7,7 @@
 //
 //	netprobe tcp HOST:PORT      connected, refused, reset or timeout
 //	netprobe dns HOST:PORT      answered or timeout: one UDP query
+//	netprobe resolve HOST       resolved, or the lookup's error
 //	netprobe connect HOST:PORT  through $HTTPS_PROXY: the CONNECT status,
 //	                            then, after a 200, "tls <HTTP status>"
 //	netprobe get URL            through $HTTP_PROXY: the proxy's status
@@ -17,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -50,6 +52,8 @@ func main() {
 		out = probeTCP(os.Args[2])
 	case "dns":
 		out = probeDNS(os.Args[2])
+	case "resolve":
+		out = probeResolve(os.Args[2])
 	case "connect":
 		out = probeConnect(os.Getenv("HTTPS_PROXY"), os.Args[2])
 	case "get":
@@ -61,7 +65,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: netprobe tcp|dns|connect HOST:PORT, or netprobe get URL")
+	fmt.Fprintln(os.Stderr, "usage: netprobe tcp|dns|connect HOST:PORT, netprobe resolve HOST, or netprobe get URL")
 	os.Exit(2)
 }
 
@@ -116,6 +120,15 @@ func probeDNS(addr string) string {
 		return "error: not an answer to the query"
 	}
 	return "answered"
+}
+
+func probeResolve(host string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if _, err := net.DefaultResolver.LookupHost(ctx, host); err != nil {
+		return outcome(err)
+	}
+	return "resolved"
 }
 
 // proxyAddr is the host:port of a proxy URL such as http://proxy:3128.
