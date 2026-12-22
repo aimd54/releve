@@ -84,9 +84,41 @@ level with the forge.
 
 A fetch or a push ends when the forge has sent and taken nothing for
 `GATE_STALL_TIMEOUT`, one minute by default; one that is slow but moving
-goes on. A forge that buffers its responses counts as silent while it
-works on a push, its hooks included. The forge may have taken a push it did not confirm, so the
+goes on. The forge may have taken a push it did not confirm, so the
 refusal tells the client to fetch before pushing again.
+
+A forge that buffers its responses counts as silent while it works on a
+push, its hooks included. Forgejo does: it holds git's response until
+about 4 KB have gathered or the push ends, so neither the lines a hook
+prints nor the keepalives git sends every five seconds reach the gate
+in time. Measured on 2026-12-22 with git pushing straight to Forgejo
+17.0.4, over plain HTTP on one machine:
+
+| Push | Forge's response |
+| --- | --- |
+| one commit, no added hook | after 0.3 s |
+| one commit, a 21 s hook, `pre-receive` or `post-receive`, printing a line every 3 s or nothing | nothing for 21 s, then all of it at once |
+| one commit, a 21 s `pre-receive` hook printing 1 KB every 3 s | 4 KB after 9 s, the rest after 21 s |
+| 165 MB of history, 314,000 objects, no added hook | first bytes 13 s after the upload ended, the rest 11 s later |
+
+Through the gate with the timeout at 10 s, a push met by a 21 s hook
+that printed little or nothing ended after 16 s: git's HTTP library
+averages the transfer rate over a few seconds, so a push ends some
+seconds after the timeout.
+Forgejo then stopped its side of the push. It had not moved the ref when
+the hook was a `pre-receive`, and had moved it when it was a
+`post-receive`; the mirror's ref had not moved in either case, and the
+next fetch through the gate brought it level. With the timeout at 40 s,
+pushes met by silent 21 s hooks succeeded. With the default, a push met
+by a silent 45 s `pre-receive` hook succeeded and one met by a 90 s hook
+ended after 66 s.
+
+The default of one minute fits a Forgejo without added hooks, and one
+whose hooks together end within about 45 seconds. For slower hooks, set the
+timeout above the longest time the forge works on a push once it has the
+objects, with a margin; output from the hook does not replace that. The
+chart does not set `GATE_STALL_TIMEOUT`, so its gates run with the
+default.
 
 git gets the forge credential from a helper, the gate's own binary
 started as `releve-credential`, which reads the credential's file when
