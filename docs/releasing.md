@@ -87,18 +87,27 @@ registry or API error, a runner lost, a timeout. A defect in the
 workflow, the scripts or the code needs a new commit, and so a new
 version; see the next section.
 
-1. Delete any draft release the run left for the tag. The git tag
-   stays:
+1. Leave any draft release the run left for the tag in place. With
+   `replace_existing_draft` set in `.goreleaser.yaml`, goreleaser lists
+   the repository's releases, deletes the draft whose name is the tag,
+   and creates a new draft, so the re-run's assets do not collide with
+   the earlier ones. The re-run reads `.goreleaser.yaml` from the
+   tagged commit: for a tag on a commit without that setting, delete
+   the draft by hand. goreleaser also deletes only the first such draft
+   it finds, and `gh release upload` attaches to whichever draft for
+   the tag GitHub returns, so delete any extra drafts for the tag by
+   hand too:
 
    ```sh
    gh release list --limit 10   # a draft shows as "Draft"
    gh release delete v0.1.0 --yes
    ```
 
-   goreleaser finds an existing release by tag through an API that
-   returns only published releases, so a draft left in place is not
-   reused: the re-run would create a second draft for the same tag, and
-   `gh release upload` would then pick one of the two.
+   `make test-release` checks this against a fake GitHub API that,
+   like GitHub, finds only published releases by tag and lists drafts
+   with the rest. The first real re-run over a draft is still to be
+   seen; if it ends with two drafts for the tag, or goreleaser fails on
+   the existing one, delete the drafts as above and re-run again.
 2. Re-run all jobs of the run, from its page or with
    `gh run rerun <run-id>`. Re-running only the failed jobs would need
    the artifacts uploaded by the earlier attempt (`ref-*`,

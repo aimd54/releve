@@ -51,8 +51,10 @@ signs:
 
 release:
   # Created as a draft; the workflow's binaries job appends the image
-  # digests and the chart, then publishes it.
+  # digests and the chart, then publishes it. A draft for the same tag
+  # left by an earlier failed run is deleted before the new one is made.
   draft: true
+  replace_existing_draft: true
   mode: keep-existing
   header: |
     Images and the chart are referenced by digest; the digests are in

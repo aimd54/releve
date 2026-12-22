@@ -275,7 +275,9 @@ against a local `registry:2` with a key pair made for the run. That
 registry has no referrers API, so cosign stores signatures and
 attestations under the tag `sha256-<hex>`, and the test verifies by
 digest. It also checks that an unsigned image, another key and a
-missing SBOM are each refused. The decision is in
+missing SBOM are each refused, and runs goreleaser against a fake
+GitHub API that holds a draft for the tag, as a failed run leaves one.
+The decision is in
 [ADR 0007](adr/0007-signed-releases.md). How to cut a release, and how
 to finish or abandon one that failed part way, is in
 [releasing.md](releasing.md).

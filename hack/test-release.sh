@@ -5,6 +5,8 @@
 # The release on a local registry: each image built, pushed, signed and
 # attested with a key pair made for the run, then verified by digest;
 # an unsigned image, another key and a missing SBOM are each refused.
+# The binaries are released to a fake GitHub API holding a draft for the
+# tag, which the run replaces.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -94,5 +96,30 @@ for f in dist/checksums.txt dist/releve_*_linux_amd64.tar.gz.sbom.json; do
   [ -s "$f" ] || fail "$f is missing or empty"
 done
 command rm -rf dist
+
+# A re-run over the draft a failed run left: goreleaser publishes to a
+# fake GitHub API that starts with a draft for the tag, from a clone of
+# HEAD tagged locally, with this tree's configuration.
+api=127.0.0.1:${RELEVE_RELEASE_API_PORT:-5057}
+go build -o "$work/fake-github" ./hack/fake-github-releases
+"$work/fake-github" -addr "$api" -tag v0.0.0 2> "$work/fake-github.log" &
+fake=$!
+trap 'kill "$fake" 2> /dev/null || true; cleanup' EXIT
+git clone -q "$root" "$work/src"
+git -C "$work/src" -c user.name=test -c user.email=test@example.invalid tag -a v0.0.0 -m test
+yq ".github_urls = {\"api\": \"http://$api/\", \"upload\": \"http://$api/\", \"download\": \"http://$api/\"}
+  | .release.github = {\"owner\": \"o\", \"name\": \"r\"}" .goreleaser.yaml > "$work/goreleaser-api.yaml"
+for _ in $(seq 50); do curl -fsS "http://$api/state" > /dev/null 2>&1 && break; sleep 0.1; done
+(cd "$work/src" && GITHUB_TOKEN=fake-token goreleaser release --clean --skip=sign --config "$work/goreleaser-api.yaml") \
+  > "$work/goreleaser-api.log" 2>&1 || { tail -20 "$work/goreleaser-api.log" >&2; fail "goreleaser over a draft"; }
+state=$(curl -fsS "http://$api/state")
+[ "$(yq -p json 'length' <<< "$state")" = 1 ] || fail "after a re-run, want one release, the API holds: $state"
+[ "$(yq -p json '.[0].id != 7 and .[0].draft and .[0].tag_name == "v0.0.0"' <<< "$state")" = true ] \
+  || fail "the re-run did not replace the earlier draft with a new one: $state"
+for a in checksums.txt releve_0.0.0_linux_amd64.tar.gz; do
+  [ "$(yq -p json "[.[0].asset_names[] | select(. == \"$a\")] | length" <<< "$state")" = 1 ] || fail "the new draft lacks $a: $state"
+done
+[ "$(yq -p json '[.[0].asset_names[] | select(. == "images.yaml")] | length' <<< "$state")" = 0 ] \
+  || fail "the new draft holds the earlier draft's images.yaml: $state"
 
 echo "release ok: $gate $proxy"
