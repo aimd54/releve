@@ -130,6 +130,10 @@ func newForge(t testing.TB, user, token string, start func(*httptest.Server)) *F
 		if fn := f.onRequest.Load(); fn != nil {
 			(*fn)(r)
 		}
+		if len(r.TransferEncoding) > 0 {
+			// cgi refuses chunks; http-backend reads an unsized body to its end.
+			r.TransferEncoding, r.ContentLength = nil, -1
+		}
 		backend.ServeHTTP(flushWriter{w}, r)
 	}))
 	start(f.srv)

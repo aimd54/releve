@@ -95,7 +95,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// updates once the forge accepted.
 		defer h.mirrors.lock(repo)()
 	}
-	h.backend.ServeHTTP(w, r)
+	h.backend.ServeHTTP(w, withoutChunking(r))
+}
+
+// withoutChunking returns r in a form net/http/cgi accepts when its body
+// comes in chunks, which cgi refuses. net/http has already decoded the
+// chunks, and git http-backend reads a body of unknown length to its end.
+func withoutChunking(r *http.Request) *http.Request {
+	if len(r.TransferEncoding) == 0 {
+		return r
+	}
+	r = r.Clone(r.Context())
+	r.TransferEncoding = nil
+	r.ContentLength = -1
+	return r
 }
 
 // route returns the served repository p belongs to. A path that is not
