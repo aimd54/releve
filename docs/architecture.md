@@ -421,7 +421,8 @@ volume follow through owner references.
 `make test-e2e` runs a session's lifecycle on kind with no model: a
 local registry, Agent Sandbox, Forgejo on https behind a CA made for
 the run, the chart with a stub agent, and `releve start`, `open` and
-`stop` against them. CI runs it on every code change.
+`stop` against them; then a second profile, on the terminal interface,
+through `start`, `attach` and `stop`. CI runs it on every code change.
 
 The same run checks the session's confinement: no forge credential and
 no service account token in the agent's container; the push gate's

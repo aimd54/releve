@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,30 @@ func TestHandlerNeedsOpencodesPassword(t *testing.T) {
 	handler("").ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("an empty password let a request in: %d", rec.Code)
+	}
+}
+
+func TestTerminalAnswersEachLine(t *testing.T) {
+	var out bytes.Buffer
+	if err := terminal(strings.NewReader("one\ntwo\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "releve e2e stub terminal\nstub heard: one\nstub heard: two\n"; out.String() != want {
+		t.Errorf("got %q, want %q", out.String(), want)
+	}
+}
+
+func TestModeTakesOnlySessionInitsCommands(t *testing.T) {
+	for _, c := range []struct{ args, want string }{
+		{"serve --hostname 127.0.0.1 --port 4096", modeServe},
+		{"--standalone --continue", modeTerminal},
+		{"", ""},
+		{"--continue", ""},
+		{"run", ""},
+	} {
+		if got := mode(strings.Fields(c.args)); got != c.want {
+			t.Errorf("mode(%q) = %q, want %q", c.args, got, c.want)
+		}
 	}
 }
 

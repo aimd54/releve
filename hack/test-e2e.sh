@@ -7,7 +7,7 @@
 # releve's lifecycle against them. Creates the cluster and the registry
 # when they do not exist and deletes what it created afterwards unless
 # KEEP_CLUSTER=1. Needs Docker, kind, kubectl, helm, mikefarah's yq, jq,
-# curl, openssl and Go; the images are built by make test-e2e.
+# curl, openssl, script and Go; the images are built by make test-e2e.
 #
 # Each check prints one line: ok, FAIL, or skip with its reason. A check
 # whose target on the internet the control pod does not reach is skipped;
@@ -18,10 +18,12 @@ cluster=${RELEVE_E2E_CLUSTER:-releve-e2e}
 registry=$cluster-registry
 reg_port=${RELEVE_E2E_REGISTRY_PORT:-5001}
 api_port=${RELEVE_E2E_API_PORT:-18443}
+open_port=${RELEVE_E2E_OPEN_PORT:-18080}
 namespace=releve-sessions
 forge_ns=forge
 forge_url=https://forgejo.$forge_ns.svc
 profile=e2e
+terminal_profile=e2e-terminal
 node_image=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
 registry_image=registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 forgejo_image=codeberg.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
@@ -292,6 +294,11 @@ profiles:
     interface: opencode-web
     egress: [example.com, 10.0.0.1.nip.io, 169.254.169.254.nip.io]
     warm: 1
+  $terminal_profile:
+    agent: opencode
+    model: {gateway: "http://model.example.invalid:8080", name: e2e/stub}
+    interface: terminal
+    warm: 0
 EOF
 helm upgrade --install releve charts/releve --kube-context "kind-$cluster" -n "$namespace" \
   -f "$out/values.yaml" --wait --timeout 5m > /dev/null
@@ -554,17 +561,17 @@ needs example.com:8443 proxied "the proxy does not reach a listed host on anothe
 # A subshell that execs releve, so that $! is releve and the interrupt
 # reaches it.
 (cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl \
-  exec "$out/releve" open --no-browser --port 18080) > "$out/open.log" 2> "$out/open.err" &
+  exec "$out/releve" open --no-browser --port "$open_port") > "$out/open.log" 2> "$out/open.err" &
 open_pid=$!
 bg+=("$open_pid")
 opened() { grep -q '^user opencode, password ' "$out/open.log"; }
 wait_until 60 opened || fail "releve open prints the address and password" "$(cat "$out/open.log" "$out/open.err")"
 pw=$(sed -n 's/^user opencode, password \([0-9a-f]*\)$/\1/p' "$out/open.log")
-got=$(curl -sS -u "opencode:$pw" http://127.0.0.1:18080/)
+got=$(curl -sS -u "opencode:$pw" "http://127.0.0.1:$open_port/")
 [ "$got" = "releve e2e stub" ] || fail "the port-forward reaches the agent's server" "got: $got"
-code=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)
+code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$open_port/")
 [ "$code" = 401 ] || fail "the agent's server wants the password" "HTTP $code"
-pass "releve open forwards 127.0.0.1:18080 to the stub, behind its password"
+pass "releve open forwards 127.0.0.1:$open_port to the stub, behind its password"
 kill -INT "$open_pid"
 open_gone() { ! kill -0 "$open_pid" 2> /dev/null; }
 wait_until 15 open_gone || fail "releve open exits on its interrupt"
@@ -734,6 +741,81 @@ pvc_gone() { ! kc -n "$namespace" get pvc "$pvc" > /dev/null 2>&1; }
 wait_until 60 claim_gone || fail "the claim is gone after stop"
 wait_until 90 pvc_gone || fail "the session's volume claim $pvc is gone after stop"
 pass "the claim and the volume claim $pvc are gone"
+# An opencode profile in the terminal, from a cold start: reached with
+# attach alone, with no password and no port of its own.
+if ! rel start --profile "$terminal_profile" --branch agent/e2e-terminal --timeout 5m > "$out/start-term.log" 2>&1; then
+  fail "releve start on the terminal profile" "$(cat "$out/start-term.log")" "$(kc -n "$namespace" get pods 2>&1)"
+fi
+name=$(sed -n 's/^session \([a-z0-9-]*\): .*/\1/p' "$out/start-term.log" | head -1)
+[ -n "$name" ] || fail "releve start names the terminal session" "$(cat "$out/start-term.log")"
+grep -qxF "reach it with releve attach $name" "$out/start-term.log" ||
+  fail "releve start points a terminal session to attach" "$(cat "$out/start-term.log")"
+uid=$(kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" -o jsonpath='{.metadata.uid}')
+pod=$(kc -n "$namespace" get pods -l "agents.x-k8s.io/claim-uid=$uid" -o jsonpath='{.items[0].metadata.name}')
+[ -n "$pod" ] || fail "the terminal session has a pod" "$(sandbox_pods)"
+pass "releve start claims terminal session $name and points to releve attach"
+stub_waits() { xc tmux capture-pane -p -t releve 2> /dev/null | grep -qx 'releve e2e stub terminal'; }
+wait_until 120 stub_waits || fail "the stub agent runs in the tmux session" "$(kc -n "$namespace" logs "$pod" -c session 2>&1 | tail -20)"
+stub_committed || fail "the stub agent committed in the terminal session's workspace" "$(xc git -C "$ws" log -3 --format=%s 2>&1)"
+pass "the stub agent runs in the tmux session, in the claimed workspace"
+got=$(xc cat "$ws/notes.private.md" 2>&1)
+[ "$got" = "e2e notes" ] || fail "the terminal session links the project's private files" "got: $got"
+pass "the terminal session links the private file the earlier session delivered"
+xc sh -c "printf '*.private.*\n' >> $ws/.git/info/exclude"
+
+# The containers share the pod's network: the gate's port is the only listener.
+got=$(xc sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '$4 == "0A" {print $2}')
+if [ "$got" = 0100007F:1FA3 ]; then
+  pass "releve starts no server in a terminal session: the gate's 127.0.0.1:8099 is its pod's only listener"
+else
+  bad "releve starts no server in a terminal session" "listeners, want 0100007F:1FA3 alone:" "$got"
+fi
+# shellcheck disable=SC2016 # expanded by the container's shell
+got=$(xc sh -c 'cat /proc/[0-9]*/environ 2> /dev/null | tr "\0" "\n" | grep -E "^(RELEVE_INTERFACE|OPENCODE_PASSWORD)=" | sort -u
+  [ ! -e "$HOME/.config/releve/opencode-password" ] || echo "a password file"')
+if [ "$got" = RELEVE_INTERFACE=terminal ]; then
+  pass "a terminal session holds no opencode password, in a process environment or on its volume"
+else
+  bad "a terminal session holds no opencode password" "got:" "$got"
+fi
+
+code=0
+(cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl \
+  timeout 30 "$out/releve" open --no-browser "$name") > "$out/open-term.log" 2>&1 || code=$?
+if [ "$code" = 1 ] && grep -qF "releve attach $name" "$out/open-term.log"; then
+  pass "releve open on a terminal session ends at once and points to releve attach"
+else
+  bad "releve open on a terminal session points to releve attach" "exit $code: $(cat "$out/open-term.log")"
+fi
+
+# attach on a pseudo-terminal: one line typed to the agent, then tmux's
+# detach keys once the agent has answered.
+heard() { xc tmux capture-pane -p -t releve < /dev/null | grep -qx "stub heard: $marker"; }
+type_line() {
+  sleep 3
+  printf '%s\r' "$marker"
+  wait_until 30 heard || true
+  printf '\002d'
+}
+code=0
+type_line | (cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl TERM=xterm \
+  timeout 60 script -qec "$out/releve attach $name" /dev/null) > "$out/attach.log" 2>&1 || code=$?
+heard || fail "a line typed through releve attach reaches the agent" "exit $code: $(cat -v "$out/attach.log")"
+if [ "$code" != 0 ] || ! grep -qF "stub heard: $marker" "$out/attach.log"; then
+  fail "releve attach shows the agent's answer and exits on a detach" "exit $code: $(cat -v "$out/attach.log")"
+fi
+xc tmux has-session -t releve || fail "the tmux session outlives a detach"
+pass "releve attach reaches the agent's terminal, and the session outlives a detach"
+
+if ! xc git -C "$ws" push -q origin agent/e2e-terminal > "$out/push.log" 2>&1; then
+  fail "the terminal session pushes its branch through the gate" "$(cat "$out/push.log")"
+fi
+if ! rel stop "$name" > "$out/stop-term.log" 2>&1; then
+  fail "releve stop on the terminal session" "$(cat "$out/stop-term.log")"
+fi
+grep -q '^delivered: ' "$out/stop-term.log" || fail "releve stop delivers the terminal session's memories" "$(cat "$out/stop-term.log")"
+wait_until 60 claim_gone || fail "the terminal session's claim is gone after stop"
+pass "releve stop delivers and ends the terminal session"
 printf '%d passed, %d failed, %d skipped\n' "$passed" "$failures" "${#skipped[@]}"
 [ ${#skipped[@]} -eq 0 ] || printf 'skipped: %s\n' "${skipped[@]}"
 [ "$failures" -eq 0 ] || fail "$failures check(s) failed; their FAIL lines are above"
