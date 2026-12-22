@@ -20,6 +20,9 @@ holding the forge credential; the session container never mounts it.
 {{- if and (index ($resources.requests | default dict) "ephemeral-storage") (not (index ($resources.limits | default dict) "ephemeral-storage")) }}
 {{- fail (printf "profile %s: resources.requests sets ephemeral-storage, so resources.limits must set it too" $name) }}
 {{- end }}
+{{- if regexMatch "^[0.]+[A-Za-z]*$" (toString (index ($resources.limits | default dict) "ephemeral-storage")) }}
+{{- fail (printf "profile %s: resources.limits sets ephemeral-storage to zero, which the kubelet reads as no limit" $name) }}
+{{- end }}
 {{- $resources = merge $resources (deepCopy $defaultDisk) }}
 ---
 apiVersion: extensions.agents.x-k8s.io/v1beta1
@@ -227,6 +230,9 @@ spec:
             - name: {{ $v }}
               value: {{ $noProxy | quote }}
             {{- end }}
+          # The kubelet keeps this file on the node's disk and does not count
+          # it as ephemeral storage; the session's user cannot enter /root.
+          terminationMessagePath: /root/termination-log
           resources:
             {{- toYaml $resources | nindent 12 }}
           securityContext:

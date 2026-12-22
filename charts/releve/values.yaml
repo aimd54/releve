@@ -131,7 +131,8 @@ rbac:
 #   interface: remote-control | terminal (claude-code),
 #              opencode-web | terminal (opencode); a terminal session is
 #              reached with releve attach alone
-#   image: overrides images.session for this profile
+#   image: overrides images.session for this profile; its /root must be
+#          closed to user 1000, since the termination log is there
 #   egress: host names the proxy allows beyond the agent's own; a leading
 #           "*." matches subdomains; IP literals and ports are refused
 #   secrets: Secret names mounted into the session container

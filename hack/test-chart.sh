@@ -235,6 +235,14 @@ expect "a profile's own storage request and limit replace the defaults" \
 expect "a profile without resources is unchanged by another's" \
   'select(.kind == "SandboxTemplate" and .metadata.name == "probe") | '"$sess"' | .resources | [.requests.cpu, .requests.memory, .limits.memory, .limits["ephemeral-storage"]] | join(",")' \
   "500m,1Gi,4Gi,10Gi" "$out/resources.yaml"
+# The kubelet does not count the termination log as ephemeral storage.
+expect "every session's termination log is out of the session user's reach" \
+  "[select(.kind == \"SandboxTemplate\") | $sess | .terminationMessagePath] | join(\",\")" \
+  "/root/termination-log,/root/termination-log,/root/termination-log"
+refuse "a storage limit of zero" "profile opus-claude: .*ephemeral-storage" \
+  'profiles.opus-claude.resources={"limits":{"ephemeral-storage":"0"}}'
+refuse "a storage limit of zero with a unit" "profile opus-claude: .*ephemeral-storage" \
+  'profiles.opus-claude.resources={"limits":{"ephemeral-storage":"0Gi"}}'
 refuse "a scratch size of zero" "at '/storage/scratchSize'" 'storage.scratchSize="0Gi"'
 refuse "a scratch size without a unit" "at '/storage/scratchSize'" 'storage.scratchSize="10"'
 refuse "a mirror size of zero" "at '/storage/mirrorSize'" 'storage.mirrorSize="0Gi"'

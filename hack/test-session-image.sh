@@ -24,6 +24,9 @@ run() { docker run --rm --entrypoint "$2" "$1" "${@:3}"; }
 for image in "$claude_image" "$opencode_image"; do
   uid=$(run "$image" id -u)
   [ "$uid" = 1000 ] || fail "$image runs as uid $uid, want 1000"
+  # The chart puts the termination log in /root, away from user 1000.
+  root=$(run "$image" stat -c '%a %U' /root)
+  [ "$root" = "700 root" ] || fail "$image has /root as $root, want 700 root"
   # shellcheck disable=SC2016 # $HOME expands in the container
   home=$(run "$image" sh -c 'printf %s "$HOME"')
   [ "$home" = /home/session ] || fail "$image has HOME=$home, want /home/session"

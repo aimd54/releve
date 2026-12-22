@@ -188,6 +188,11 @@ to fill the disk, the node's own eviction thresholds remain the
 protection. A home directory on a volume whose provisioner keeps it on
 the node without enforcing its size can fill that disk too.
 
+The container's termination log is a file the kubelet keeps on the node's
+disk and leaves out of its count. The chart puts it in `/root`, which the
+session images close to user 1000; an image set by a profile has to do
+the same.
+
 Both containers request zero ephemeral storage. Without that, the API
 server would set each request to its limit, and a session pod would only
 fit a node with 20Gi to reserve.

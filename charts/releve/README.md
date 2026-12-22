@@ -83,11 +83,10 @@ other pair:
 
 The kubelet evicts a session pod that it measures using more than
 `storage.mirrorSize` plus `storage.scratchSize` of its node's ephemeral
-storage. The pod requests
-none of it, so the scheduler places pods without counting their disk:
-size both values for the nodes and the number of sessions, or set
-`resources.requests.ephemeral-storage` on a profile, with its limit
-beside it, to reserve some.
+storage. The pod requests none of it, so the scheduler places pods
+without counting their disk: size both values for the nodes and the
+number of sessions, or set `resources.requests.ephemeral-storage` on a
+profile, with its limit beside it, to reserve some.
 
 Allowlists hold host names only: an IP literal, a port or a glob other
 than a leading `*.` fails the render. Claude Code profiles get
