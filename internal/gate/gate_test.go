@@ -71,6 +71,7 @@ type fixture struct {
 	t     *testing.T
 	forge *gittest.Forge
 	cfg   gate.Config
+	gate  *gate.Handler
 	url   string
 }
 
@@ -195,7 +196,7 @@ func newFixtureOn(t *testing.T, forge *gittest.Forge, edit ...func(*gate.Config)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &fixture{t: t, forge: forge, cfg: cfg, url: srv.URL}
+	return &fixture{t: t, forge: forge, cfg: cfg, gate: h, url: srv.URL}
 }
 
 // clone clones repo through the gate, with no credential.

@@ -12,9 +12,11 @@ import (
 	"log"
 	"net/http"
 	"net/http/cgi" //nolint:gosec // the handler drops the Proxy header, so httpoxy does not apply
+	"os"
 	"os/exec"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/aimd54/releve/internal/session"
 )
@@ -26,7 +28,13 @@ type Handler struct {
 	tokens  *AppTokens
 	mirrors *Mirrors
 	backend *cgi.Handler
+	// bodySilence is how long a client may send none of a body it owes.
+	bodySilence time.Duration
 }
+
+// defaultBodySilence leaves git time to compress a large object in the
+// middle of a pack, when it sends nothing.
+const defaultBodySilence = 5 * time.Minute
 
 // NewHandler returns the gate's HTTP handler, once every existing mirror
 // is free of an earlier gate's remains and carries the current settings. The hooks directory must exist: the
@@ -59,6 +67,7 @@ func NewHandler(c Config, tokens *AppTokens) (*Handler, error) {
 				f.Environ()...),
 			InheritEnv: inheritedEnv,
 		},
+		bodySilence: defaultBodySilence,
 	}, nil
 }
 
@@ -92,6 +101,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.ContentLength != 0 {
+		r = r.Clone(r.Context())
+		r.Body = &timedBody{ReadCloser: r.Body, conn: http.NewResponseController(w), silence: h.bodySilence, repo: repo}
+	}
 	if strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
 		// A refresh during the push would move the refs receive-pack
 		// updates once the forge accepted.
@@ -99,6 +112,38 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r = inflated(r)
 	}
 	h.backend.ServeHTTP(w, withoutLength(r))
+}
+
+// timedReadSize bounds one read of a body: net/http fills a read from a
+// chunk of the body before it returns, however slowly the chunk comes.
+const timedReadSize = 4 << 10
+
+// timedBody ends the body it holds once a read has waited for silence.
+// The time between two reads does not count. git then sees the end of its
+// input, which stops a push only if part of its pack is missing.
+type timedBody struct {
+	io.ReadCloser
+	conn    *http.ResponseController
+	silence time.Duration
+	repo    string
+	err     error
+}
+
+func (b *timedBody) Read(p []byte) (int, error) {
+	// At the end of the body net/http clears the deadline and watches the
+	// connection: a deadline set after it would report the client as gone.
+	if b.err != nil {
+		return 0, b.err
+	}
+	if b.err = b.conn.SetReadDeadline(time.Now().Add(b.silence)); b.err != nil {
+		return 0, b.err
+	}
+	var n int
+	n, b.err = b.ReadCloser.Read(p[:min(len(p), timedReadSize)])
+	if errors.Is(b.err, os.ErrDeadlineExceeded) {
+		log.Printf("gate: %s: the client left its request unfinished for %s", b.repo, b.silence)
+	}
+	return n, b.err
 }
 
 // inflated returns r with its gzip body inflated. git http-backend ends

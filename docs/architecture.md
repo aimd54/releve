@@ -83,6 +83,12 @@ to the client. A mirror that then fails to record the push reports its
 own error after that line, and the next ref advertisement brings it
 level with the forge.
 
+A client that stops sending in the middle of a request and stays
+connected has five minutes: the gate then ends the request's body there.
+A push whose pack is incomplete is refused and frees the mirror; one the
+gate has in full goes on, however long the forge takes to answer. A
+client that is slow but sending goes on too.
+
 A fetch or a push ends when the forge has sent and taken nothing for
 `GATE_STALL_TIMEOUT`, one minute by default; one that is slow but moving
 goes on. A fetch that has started goes on when its client leaves, so the
