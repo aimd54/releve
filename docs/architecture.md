@@ -261,9 +261,11 @@ every start of the pod it:
    configuration, with the model gateway as its only provider: a policy
    denies every other provider, opencode's built-in free models
    included, so a default model that cannot load falls back within the
-   gateway and never outside it; then the same skill, gellee's plugin
-   that adds the project's status to every request, and, for the web
-   interface, a server password generated once, in
+   gateway and never outside it; then the same skill, gellee's plugin,
+   which reads the project's status once per opencode session and adds
+   it to the system prompt of each of the agent's requests, so a status
+   changed later shows in the next session; and, for the web interface,
+   a server password generated once, in
    `~/.config/releve/opencode-password`;
 6. runs `mise install` when the project has any configuration file
    mise reads from its root: a `.tool-versions`, a `mise.toml` or
