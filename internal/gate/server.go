@@ -95,14 +95,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// updates once the forge accepted.
 		defer h.mirrors.lock(repo)()
 	}
-	h.backend.ServeHTTP(w, withoutChunking(r))
+	h.backend.ServeHTTP(w, withoutLength(r))
 }
 
-// withoutChunking returns r in a form net/http/cgi accepts when its body
-// comes in chunks, which cgi refuses. net/http has already decoded the
-// chunks, and git http-backend reads a body of unknown length to its end.
-func withoutChunking(r *http.Request) *http.Request {
-	if len(r.TransferEncoding) == 0 {
+// withoutLength returns r with a body of unknown length, which git
+// http-backend passes on until it ends: given a length, it reads a body
+// that is cut short forever. net/http has already decoded a body that
+// comes in chunks, which net/http/cgi refuses.
+func withoutLength(r *http.Request) *http.Request {
+	if r.ContentLength == 0 {
 		return r
 	}
 	r = r.Clone(r.Context())
