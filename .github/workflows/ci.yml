@@ -245,6 +245,8 @@ jobs:
         run: ci/scripts/install-chart-tools
       - name: Install the release tools
         run: ci/scripts/install-release-tools
+      - name: Check that a published release refuses a re-run
+        run: make test-refuse-published
       - name: Sign, attest and verify on a local registry
         run: make test-release
 

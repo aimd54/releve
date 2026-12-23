@@ -19,7 +19,7 @@ published, [ADR 0008](adr/0008-claude-code-image-not-published.md).
 
    A skipped job is an answer; a pending one is not. A job re-run after
    a failure is listed once per attempt, and its latest attempt is the
-   one that counts. The release workflow's first job checks only `ci.yml`,
+   one that counts. The release workflow itself checks only `ci.yml`,
    so it is not a substitute for reading the list.
 2. Tag that commit by name, so the tag cannot land on whatever `HEAD`
    has since become, and push the tag:
@@ -62,12 +62,16 @@ meaningless.
 
 ## What each job leaves behind
 
-The jobs run in order and each starts only if the previous one passed.
-A failure leaves everything the earlier jobs pushed in place.
+The first two jobs run side by side, the others in order, and each starts
+only if the ones before it passed. `images`, `chart` and `binaries` also
+begin with the check that `unpublished` makes, because re-running one of
+them alone does not run `unpublished` again. A failure leaves everything
+the earlier jobs pushed in place.
 
 | Job | Pushes | Left behind when a later step fails |
 |---|---|---|
 | `ci-passed` | nothing | nothing |
+| `unpublished` | nothing; it refuses a tag whose release is published | nothing |
 | `images` | each image tagged with the version to `ghcr.io/aimd54`, then a signature and an SBOM attestation on its digest | image tags that point at signed digests; with `fail-fast`, the other matrix legs are cancelled, so some images may be pushed and others not |
 | `chart` | the chart at the release version to `ghcr.io/aimd54/charts`, then a signature on its digest | a chart version whose defaults name the images of this run |
 | `binaries` | goreleaser creates a draft GitHub release and uploads the archives, SBOMs, `checksums.txt` and its signature; then `images.yaml`, its signature and `chart` are uploaded and the draft is published | a draft release for the tag, holding some or all of its assets |
@@ -75,11 +79,25 @@ A failure leaves everything the earlier jobs pushed in place.
 The GitHub release stays a draft until the last step publishes it. The
 images and the chart are in the registry as soon as their job pushes
 them, and once the packages are public anyone can pull them. Their tags
-are mutable: a later run of the same tag moves them to the digests it
-builds, and the earlier digests stay in the registry, signed but
-untagged.
+are mutable: until the release is published, a later run of the same tag
+moves them to the digests it builds, and the earlier digests stay in the
+registry, signed but untagged.
+
+Once the release is published, a run for its tag is refused before it
+pushes anything, by `ci/scripts/refuse-published`. The script asks the
+GitHub API for the release by tag. That endpoint does not return drafts,
+so a tag with only a draft passes like a tag with no release, and
+read-only access to the contents is enough. Any other answer, or none,
+fails the run. A run uses the workflow files of the tagged commit, so
+this holds only for tags whose commit contains the script: do not re-run
+the release workflow for v0.2.2 or an earlier tag, since such a run moves
+the registry tags before it fails.
 
 ## Finishing a failed release
+
+Look at the release first. If it is published, a re-run is refused: when
+it lists all its assets, the release is complete and the failed run needs
+nothing more; when it does not, release the next patch version.
 
 A re-run uses the same commit and the workflow files of the tagged
 commit, so it can only recover from a failure outside the repository: a

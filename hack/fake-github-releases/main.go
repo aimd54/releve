@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command fake-github-releases serves the part of the GitHub releases API
-// that goreleaser calls, for hack/test-release.sh. It starts with one
-// draft release for -tag, named after the tag, holding two assets, listed by name in asset_names. As on
-// GitHub, the by-tag endpoint finds only published releases and the list
-// endpoint includes drafts. GET /state returns every release as JSON.
+// that goreleaser and ci/scripts/refuse-published call, for their tests in
+// hack. It starts with one draft release for -tag, named after the tag,
+// holding two assets, listed by name in asset_names. As on GitHub, the
+// by-tag endpoint finds only published releases and the list endpoint
+// includes drafts. -repo-status and -release-status make the repository and
+// by-tag endpoints fail. GET /state returns every release as JSON.
 package main
 
 import (
@@ -33,17 +35,23 @@ type server struct {
 	mu       sync.Mutex
 	releases map[int64]*release
 	nextID   int64
+	// HTTP statuses to answer with in place of the real answer; 0 for none.
+	repoStatus, releaseStatus int
 }
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "listen address")
 	tag := flag.String("tag", "", "tag of the draft release present at start")
+	repoStatus := flag.Int("repo-status", 0, "HTTP status the repository endpoint fails with")
+	releaseStatus := flag.Int("release-status", 0, "HTTP status the by-tag endpoint fails with")
 	flag.Parse()
 	s := &server{
 		releases: map[int64]*release{
 			7: {ID: 7, Name: *tag, TagName: *tag, Draft: true, Assets: []string{"checksums.txt", "images.yaml"}},
 		},
-		nextID: 100,
+		nextID:        100,
+		repoStatus:    *repoStatus,
+		releaseStatus: *releaseStatus,
 	}
 	srv := &http.Server{Addr: *addr, Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
@@ -81,6 +89,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, s.sorted())
 	case p == "/rate_limit":
 		reply(w, http.StatusOK, map[string]any{"resources": map[string]any{"core": map[string]any{"limit": 5000, "remaining": 5000}}})
+	case len(parts) == 3 && parts[0] == "repos" && s.repoStatus != 0:
+		reply(w, s.repoStatus, nil)
+	case len(parts) == 6 && parts[4] == "tags" && s.releaseStatus != 0:
+		reply(w, s.releaseStatus, nil)
 	case len(parts) == 3 && parts[0] == "repos":
 		reply(w, http.StatusOK, map[string]any{"full_name": parts[1] + "/" + parts[2], "default_branch": "main"})
 	case len(parts) == 4 && parts[3] == "releases" && r.Method == http.MethodGet:

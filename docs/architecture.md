@@ -373,8 +373,10 @@ A tag `v*` runs `.github/workflows/release.yml`. Its first job lets the
 tag through only if the commit is reachable from `main` and the latest
 run of `ci.yml` triggered by push on that exact commit concluded
 successfully; a run started again by hand through `workflow_dispatch`
-is not accepted. The images job then builds the gate, the proxy and the
-opencode session image for linux/amd64, pushes them to
+is not accepted. Another job refuses a tag whose GitHub release is
+already published, and each job that pushes repeats that check before
+it does anything else. The images job then builds the gate, the proxy
+and the opencode session image for linux/amd64, pushes them to
 `ghcr.io/aimd54`, signs each digest keylessly with the workflow's
 identity and attests an SPDX SBOM to it. Each installation builds the
 Claude Code session image itself

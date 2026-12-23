@@ -117,5 +117,9 @@ test-image-proxy: image-proxy ## Build the egress proxy's image and check its de
 test-release: ## The release on a local registry: signed images with an SBOM, the chart by digest, the binaries
 	hack/test-release.sh
 
+.PHONY: test-refuse-published
+test-refuse-published: ## Check that a published release refuses a re-run of the release workflow
+	hack/test-refuse-published.sh
+
 .PHONY: check
-check: fmt-check vet lint tidy-check test test-public-gate test-chart lint-docs shellcheck ## Every local gate; CI runs the same
+check: fmt-check vet lint tidy-check test test-public-gate test-refuse-published test-chart lint-docs shellcheck ## Every local gate; CI runs the same

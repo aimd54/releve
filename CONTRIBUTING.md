@@ -32,6 +32,9 @@
 - `make test-public-gate` checks which sign-offs the publication gate
   accepts; it needs gitleaks from `mise.toml`, and is part of
   `make check`.
+- `make test-refuse-published` checks that a published release refuses
+  a re-run of the release workflow; it needs yq from `mise.toml`, and is
+  part of `make check`.
 - `make test-image-gate` builds the push gate's image and checks it.
   Docker is needed.
 - `make test-chart` renders the chart and checks it; it needs helm,
