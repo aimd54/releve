@@ -183,7 +183,9 @@ func TestABodyCutShortEndsTheBackend(t *testing.T) {
 		{"push, before the pack", push, "", pack},
 		{"push, in the pack", push, "", func(b []byte) int { return (pack(b) + len(b)) / 2 }},
 		{"push, before the last byte", push, "", func(b []byte) int { return len(b) - 1 }},
+		{"push, gzip, in the header", push, "gzip", func([]byte) int { return 5 }},
 		{"push, gzip", push, "gzip", func(b []byte) int { return len(b) / 2 }},
+		{"push, x-gzip", push, "x-gzip", func(b []byte) int { return len(b) / 2 }},
 		{"fetch", fetch, "", func(b []byte) int { return len(b) / 2 }},
 		{"fetch, gzip", fetch, "gzip", func(b []byte) int { return len(b) / 2 }},
 	} {
@@ -213,9 +215,7 @@ func TestABodyCutShortEndsTheBackend(t *testing.T) {
 			if got := f.forge.Ref("alice/proj", branch); got != before {
 				t.Errorf("forge agent/t = %q, want it unmoved at %q", got, before)
 			}
-			// git ends receive-pack with a signal on a gzip body cut short,
-			// and the quarantine may stay until the gate next starts.
-			if left := f.remains(); c.encoding == "" && len(left) > 0 {
+			if left := f.remains(); len(left) > 0 {
 				t.Errorf("the mirror holds %q", left)
 			}
 			f.advertises(branch, before)
@@ -225,6 +225,51 @@ func TestABodyCutShortEndsTheBackend(t *testing.T) {
 			}
 		})
 	}
+}
+
+// response reads the gate's answer on conn, whole.
+func (f *fixture) response(conn net.Conn) (status int, body string) {
+	f.t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(backendLimit)); err != nil {
+		f.t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return resp.StatusCode, string(b)
+}
+
+// holds asserts that the mirror and the forge both have the session's
+// branch at oid.
+func (f *fixture) holds(oid string) {
+	f.t.Helper()
+	const branch = "refs/heads/agent/t"
+	if got := f.mirrorRef("alice/proj", branch); got != oid {
+		f.t.Errorf("mirror agent/t = %q, want %q", got, oid)
+	}
+	if got := f.forge.Ref("alice/proj", branch); got != oid {
+		f.t.Errorf("forge agent/t = %q, want %q", got, oid)
+	}
+}
+
+func TestAGzipPushIsAccepted(t *testing.T) {
+	f := newFixture(t)
+	f.killBackendsAtEnd()
+	dir := f.sessionClone()
+	head := f.commitFile(dir, "src/b.txt", "b\n")
+	body := gzipped(t, f.pushBody(dir))
+	conn := f.send(http.MethodPost, "/alice/proj.git/git-receive-pack", "gzip", len(body), body)
+	if status, out := f.response(conn); status != http.StatusOK || !strings.Contains(out, "ok refs/heads/agent/t") {
+		t.Errorf("status %d, want the push accepted in\n%s", status, out)
+	}
+	f.holds(head)
+	f.advertises("refs/heads/agent/t", head)
 }
 
 // git http-backend reads the body of a ref advertisement too.

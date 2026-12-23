@@ -4,9 +4,11 @@
 package gate
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/cgi" //nolint:gosec // the handler drops the Proxy header, so httpoxy does not apply
@@ -94,8 +96,41 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// A refresh during the push would move the refs receive-pack
 		// updates once the forge accepted.
 		defer h.mirrors.lock(repo)()
+		r = inflated(r)
 	}
 	h.backend.ServeHTTP(w, withoutLength(r))
+}
+
+// inflated returns r with its gzip body inflated. git http-backend ends
+// receive-pack with a signal on a gzip body that is cut short, and git
+// then leaves the push's quarantine in the mirror.
+func inflated(r *http.Request) *http.Request {
+	encoding := r.Header.Get("Content-Encoding")
+	if r.ContentLength == 0 || encoding != "gzip" && encoding != "x-gzip" {
+		return r
+	}
+	r = r.Clone(r.Context())
+	r.Header.Del("Content-Encoding")
+	r.ContentLength = -1
+	r.Body = &gzipBody{ReadCloser: r.Body}
+	return r
+}
+
+// gzipBody inflates the body it holds, from the first read on.
+type gzipBody struct {
+	io.ReadCloser
+	gz *gzip.Reader
+}
+
+func (b *gzipBody) Read(p []byte) (int, error) {
+	if b.gz == nil {
+		gz, err := gzip.NewReader(b.ReadCloser)
+		if err != nil {
+			return 0, err
+		}
+		b.gz = gz
+	}
+	return b.gz.Read(p)
 }
 
 // withoutLength returns r with a body of unknown length, which git
