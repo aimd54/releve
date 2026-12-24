@@ -28,6 +28,7 @@ type Claim struct {
 	Message    string
 	Deleting   bool
 	Foreign    bool // made by someone else: no releve labels or annotations
+	NoSandbox  bool // the controller has not named its sandbox
 	Created    time.Time
 }
 
@@ -49,7 +50,10 @@ func (c Claim) JSON() string {
 	if c.Deleting {
 		meta["deletionTimestamp"] = stamp
 	}
-	status := map[string]any{"sandbox": map[string]string{"name": c.Name}}
+	status := map[string]any{}
+	if !c.NoSandbox {
+		status["sandbox"] = map[string]string{"name": c.Name}
+	}
 	if c.Ready != "" {
 		status["conditions"] = []map[string]string{{
 			"type": "Ready", "status": c.Ready, "reason": c.Reason,
@@ -96,6 +100,31 @@ func (p Pod) JSON() string {
 			"initContainerStatuses": []any{map[string]any{"name": "gate", "state": running}},
 			"containerStatuses":     []any{map[string]any{"name": claim.Container, "state": state}},
 		},
+	})
+}
+
+// Sandbox describes a claim's Sandbox.
+type Sandbox struct {
+	Name      string
+	Mode      string // empty leaves spec.operatingMode out
+	Suspended string // "True", "False", or empty for no Suspended condition
+	Reason    string
+}
+
+// JSON is the Sandbox as kubectl get -o json prints it.
+func (s Sandbox) JSON() string {
+	spec, status := map[string]any{}, map[string]any{}
+	if s.Mode != "" {
+		spec["operatingMode"] = s.Mode
+	}
+	if s.Suspended != "" {
+		status["conditions"] = []map[string]string{{
+			"type": "Suspended", "status": s.Suspended, "reason": s.Reason, "lastTransitionTime": stamp,
+		}}
+	}
+	return mustJSON(map[string]any{
+		"apiVersion": "agents.x-k8s.io/v1beta1", "kind": "Sandbox",
+		"metadata": map[string]any{"name": s.Name}, "spec": spec, "status": status,
 	})
 }
 

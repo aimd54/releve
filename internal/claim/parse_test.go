@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aimd54/releve/internal/claim"
+	"github.com/aimd54/releve/internal/claim/claimtest"
 )
 
 const readyClaim = `{
@@ -116,5 +117,28 @@ func TestParsePodsReadsTheSessionContainer(t *testing.T) {
 	}
 	if len(ps) != 2 || ps[0] != want[0] || ps[1] != want[1] {
 		t.Errorf("pods = %+v", ps)
+	}
+}
+
+func TestClaimPausedAndExpired(t *testing.T) {
+	for _, c := range []struct {
+		ready, reason   string
+		paused, expired bool
+	}{
+		{"True", "DependenciesReady", false, false},
+		{"False", "SandboxSuspended", true, false},
+		{"False", "ClaimExpired", false, true},
+		{"False", "SandboxExpired", false, true},
+		{"False", "SandboxNotReady", false, false},
+		{"", "", false, false},
+	} {
+		in := claimtest.Claim{Name: "s", UID: "u", Ready: c.ready, Reason: c.reason}
+		cl, err := claim.ParseClaim([]byte(in.JSON()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cl.Paused() != c.paused || cl.Expired() != c.expired {
+			t.Errorf("%q: paused %v, expired %v", c.reason, cl.Paused(), cl.Expired())
+		}
 	}
 }

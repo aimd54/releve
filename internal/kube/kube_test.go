@@ -238,3 +238,10 @@ func TestStartThatExitsIsNeverReady(t *testing.T) {
 		t.Errorf("Wait = %v", err)
 	}
 }
+
+func TestIsForbiddenReadsKubectlsMessage(t *testing.T) {
+	err := &kube.Error{Code: 1, Stderr: `Error from server (Forbidden): sandboxes.agents.x-k8s.io "box" is forbidden: User "ada" cannot patch resource "sandboxes"`}
+	if !kube.IsForbidden(err) || kube.IsNotFound(err) {
+		t.Errorf("IsForbidden %v, IsNotFound %v", kube.IsForbidden(err), kube.IsNotFound(err))
+	}
+}

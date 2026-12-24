@@ -28,6 +28,15 @@ type Claim struct {
 	Sandbox    string // status.sandbox.name
 }
 
+// Paused reports whether the claim's sandbox is suspended. Its pod may
+// be in its grace period.
+func (c Claim) Paused() bool { return !c.Ready && c.Reason == "SandboxSuspended" }
+
+// Expired reports whether the claim or its sandbox reached a shutdown time.
+func (c Claim) Expired() bool {
+	return !c.Ready && (c.Reason == "ClaimExpired" || c.Reason == "SandboxExpired")
+}
+
 // Pod is a claimed session pod as releve reads it.
 type Pod struct {
 	Name      string

@@ -60,6 +60,9 @@ func IsNotFound(err error) bool { return hasReason(err, "NotFound") }
 // IsAlreadyExists reports whether err is the API server's AlreadyExists.
 func IsAlreadyExists(err error) bool { return hasReason(err, "AlreadyExists") }
 
+// IsForbidden reports whether err is the API server's Forbidden.
+func IsForbidden(err error) bool { return hasReason(err, "Forbidden") }
+
 func hasReason(err error, reason string) bool {
 	var e *Error
 	return errors.As(err, &e) && strings.Contains(e.Stderr, "Error from server ("+reason+")")

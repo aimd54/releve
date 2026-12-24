@@ -27,6 +27,9 @@ const (
 	AnnotationAgent     = "releve.aimd54.github.io/agent"
 	AnnotationInterface = "releve.aimd54.github.io/interface"
 	Container           = "session"
+	SandboxResource     = "sandboxes.agents.x-k8s.io"
+	ModeRunning         = "Running"
+	ModeSuspended       = "Suspended"
 )
 
 var (
