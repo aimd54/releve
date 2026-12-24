@@ -123,6 +123,15 @@ rbac:
   #   apiGroup: rbac.authorization.k8s.io
   subjects: []
 
+pause:
+  # An admission policy, scoped to this namespace, that limits what
+  # session users change on a Sandbox to pausing and resuming it.
+  # Installing it needs rights on cluster-scoped objects.
+  policy: false
+  # Let session users pause and resume sessions. Needs policy, turned on
+  # by an earlier install or upgrade than this one.
+  enabled: false
+
 # Profiles, by name. Each one:
 #   agent: claude-code | opencode
 #   model: direct (Anthropic, claude-code only), or

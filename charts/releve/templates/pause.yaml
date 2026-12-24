@@ -1,0 +1,73 @@
+{{- /*
+Copyright The releve Authors
+SPDX-License-Identifier: Apache-2.0
+
+RBAC cannot limit a patch to one field, and a Sandbox's pod template can
+mount any Secret of the namespace. This policy limits session users to
+spec.operatingMode, which pauses and resumes a session.
+*/ -}}
+{{- if and (.Values.pause).enabled (not (.Values.pause).policy) }}
+{{- fail "pause.enabled needs pause.policy: without the admission policy, session users could change a session's whole pod template" }}
+{{- end }}
+{{- if (.Values.pause).policy }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: releve-pause-{{ .Release.Namespace }}
+  labels:
+    {{- include "releve.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [agents.x-k8s.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [sandboxes]
+  matchConditions:
+    # The controller and administrators hold update; session users do not.
+    - name: may-not-update
+      expression: >-
+        !authorizer.group('agents.x-k8s.io').resource('sandboxes').namespace(request.namespace).name(request.name).check('update').allowed()
+  validations:
+    - expression: >-
+        has(oldObject.metadata.ownerReferences) &&
+        oldObject.metadata.ownerReferences.exists(o,
+        o.kind == 'SandboxClaim' && o.apiVersion.startsWith('extensions.agents.x-k8s.io/'))
+      message: only a claimed sandbox may be paused
+    # Every key is compared, so a field this policy does not know is refused.
+    - expression: >-
+        object.spec.all(k, k == 'operatingMode' ||
+        (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k == 'operatingMode' || k in object.spec)
+      message: only spec.operatingMode may change
+    # The API server writes these three on every update.
+    - expression: >-
+        object.metadata.all(k, k in ['managedFields', 'generation', 'resourceVersion'] ||
+        (k in oldObject.metadata && object.metadata[k] == oldObject.metadata[k])) &&
+        oldObject.metadata.all(k, k in ['managedFields', 'generation', 'resourceVersion'] ||
+        k in object.metadata)
+      message: metadata may not change
+    # A pause records an Update entry. A forged Apply entry would make an
+    # administrator's next server-side apply remove the fields it names.
+    - expression: >-
+        (has(object.metadata.managedFields) ?
+        object.metadata.managedFields.filter(m, m.operation == 'Apply') : []) ==
+        (has(oldObject.metadata.managedFields) ?
+        oldObject.metadata.managedFields.filter(m, m.operation == 'Apply') : [])
+      message: metadata may not change, field ownership by apply included
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: releve-pause-{{ .Release.Namespace }}
+  labels:
+    {{- include "releve.labels" . | nindent 4 }}
+spec:
+  policyName: releve-pause-{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

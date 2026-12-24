@@ -3,13 +3,16 @@ Copyright The releve Authors
 SPDX-License-Identifier: Apache-2.0
 
 What the people who run sessions may do in the namespace: claims, and
-exec and port-forward into session pods. No Secrets, and no templates or
-warm pools, so a claim can name only a profile this chart rendered.
+exec and port-forward into session pods. With pause.enabled, also a patch
+of Sandboxes, which pause.yaml's policy limits to pausing and resuming.
+No Secrets, and no templates or warm pools, so a claim can name only a
+profile this chart rendered.
 */ -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: releve-session-user
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "releve.labels" . | nindent 4 }}
 rules:
@@ -36,12 +39,22 @@ rules:
       - pods/portforward
     verbs:
       - create
+{{- if (.Values.pause).enabled }}
+  - apiGroups:
+      - agents.x-k8s.io
+    resources:
+      - sandboxes
+    verbs:
+      - get
+      - patch
+{{- end }}
 {{- with .Values.rbac.subjects }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: releve-session-user
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "releve.labels" $ | nindent 4 }}
 roleRef:

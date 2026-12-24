@@ -434,6 +434,34 @@ expect "the namespace denies by default, both ways" \
   'select(.kind == "NetworkPolicy" and .metadata.name == "releve-default-deny") | ((.spec.podSelector | length) | tostring) + " " + (.spec.policyTypes | join(",")) + " " + (((.spec.ingress // []) + (.spec.egress // []) | length) | tostring)' \
   "0 Ingress,Egress 0"
 
+# Pausing: off by default, and never without its admission policy.
+policies='[select(.kind == "ValidatingAdmissionPolicy" or .kind == "ValidatingAdmissionPolicyBinding")] | length'
+sandbox_rule="$role"' | .rules[] | select((.resources | join(",")) == "sandboxes") | .apiGroups[0] + " " + (.verbs | join(","))'
+expect "no admission policy by default" "$policies" "0"
+expect "no right on sandboxes by default" "$sandbox_rule" ""
+refuse "pausing without its admission policy" "pause.enabled needs pause.policy" 'pause.enabled=true'
+refuse "a pause value that is not a boolean" "at '/pause/policy'" 'pause.policy="yes"'
+
+render --set pause.policy=true > "$out/policy.yaml"
+expect "the policy alone comes with its binding" "$policies" "2" "$out/policy.yaml"
+expect "the policy alone grants nothing" "$role"' | .rules | length' "3" "$out/policy.yaml"
+expect "the policy fails closed" \
+  'select(.kind == "ValidatingAdmissionPolicy") | .metadata.name + " " + .spec.failurePolicy' \
+  "releve-pause-$namespace Fail" "$out/policy.yaml"
+expect "the binding denies, in the release's namespace" \
+  'select(.kind == "ValidatingAdmissionPolicyBinding") | .spec.policyName + " " + (.spec.validationActions | join(",")) + " " + .spec.matchResources.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' \
+  "releve-pause-$namespace Deny $namespace" "$out/policy.yaml"
+
+render --set pause.policy=true --set pause.enabled=true > "$out/pause.yaml"
+expect "the Role and its binding name the namespace the policy covers" \
+  'select(.kind == "Role" or .kind == "RoleBinding") | .metadata.namespace' \
+  "$namespace"$'\n---\n'"$namespace" "$out/pause.yaml"
+kubeconform -strict -summary -kubernetes-version "$k8s_version" \
+  -skip SandboxTemplate,SandboxWarmPool "$out/pause.yaml"
+expect "with both, session users read and patch sandboxes" "$sandbox_rule" \
+  "agents.x-k8s.io get,patch" "$out/pause.yaml"
+expect "with both, the Role has one more rule" "$role"' | .rules | length' "4" "$out/pause.yaml"
+
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"
   exit 1
