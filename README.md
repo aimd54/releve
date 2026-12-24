@@ -47,11 +47,14 @@ releve -n <namespace> start --profile <profile>
 releve -n <namespace> list
 releve -n <namespace> attach     # the session's terminal
 releve -n <namespace> open       # its interface
+releve -n <namespace> pause      # free its compute, keep its workspace
+releve -n <namespace> resume
 releve -n <namespace> stop
 ```
 
 A command without a session name acts on the session of the current
-repository and branch.
+repository and branch. `pause` and `resume` need the chart's
+[`pause` values](docs/install.md#letting-session-users-pause).
 
 ## Install
 

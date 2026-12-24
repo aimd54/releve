@@ -371,6 +371,42 @@ helm install releve oci://ghcr.io/aimd54/charts/releve \
   --version X.Y.Z -n <namespace> -f values.yaml
 ```
 
+### Letting session users pause
+
+`releve pause` ends a session's pod and keeps its volume; `releve resume`
+starts it again. Both are off by default. They need two values, turned on
+in two steps, a first installation included:
+
+1. Install or upgrade with `pause.policy: true`. It installs an admission
+   policy, for which Helm needs rights on `validatingadmissionpolicies`
+   and `validatingadmissionpolicybindings`.
+2. Check that the policy is in place, then upgrade with
+   `pause.enabled: true`. It lets session users patch Sandboxes, which the policy limits
+   to pausing and resuming.
+
+The check needs both objects listed:
+
+```bash
+kubectl get validatingadmissionpolicy,validatingadmissionpolicybinding \
+  releve-pause-<namespace>
+```
+
+Helm creates a Role before a policy. In one step, session users could
+change a whole Sandbox until the policy takes effect, and for as long as it
+is missing if its installation fails. A change made in that time stays in
+the Sandbox.
+
+`helm rollback` does both in one step: do not roll back from a revision
+without the policy to one with `pause.enabled`, but upgrade in the two
+steps above. After an install, upgrade or rollback that failed, run the
+check again, and if either object is missing set `pause.enabled` to false.
+To turn pausing off, or before uninstalling the chart, set `pause.enabled`
+to false first, and `pause.policy` in the next upgrade.
+
+A paused session keeps its volume, and with it the session's credentials.
+It resumes with the images it started with: after an image fix, stop old
+sessions and start new ones.
+
 ## Verifying the chart and the images
 
 The release workflow signs the chart and each image keylessly, and

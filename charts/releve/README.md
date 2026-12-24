@@ -43,6 +43,9 @@ Once:
 
 - Role `releve-session-user`: claims (create, get, list, delete), pods
   (get, list), exec and port-forward; bound to `rbac.subjects`.
+- With `pause.policy`, a ValidatingAdmissionPolicy and its binding, both
+  `releve-pause-<namespace>`; with `pause.enabled`, `get` and `patch` on
+  Sandboxes in that Role.
 - NetworkPolicy `releve-default-deny` for the whole namespace, unless
   `defaultDenyPolicy` is false.
 
@@ -69,6 +72,7 @@ Once:
 | `storage.scratchSize` | The session container's ephemeral-storage limit, 10Gi by default, for what a session keeps outside its home directory, `/tmp` and its log included; the kubelet evicts a pod it measures over the limit, which is [not a quota](../../docs/architecture.md#push-gate). A profile's `resources.limits.ephemeral-storage` overrides it |
 | `proxy.idleTimeout`, `proxy.resources` | The proxies |
 | `rbac.subjects` | Who may run sessions |
+| `pause.policy`, `pause.enabled` | Whether session users may pause and resume sessions, and the admission policy that limits them to it; both false by default, [turned on in that order](../../docs/install.md#letting-session-users-pause) |
 | `profiles.<name>` | See `values.yaml` for each field |
 
 A profile's `interface` depends on its agent; the schema refuses any

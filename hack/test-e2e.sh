@@ -287,6 +287,7 @@ state: {repository: team/state}
 memory: {repository: team/memories}
 rbac:
   subjects: [{kind: Group, name: releve-e2e, apiGroup: rbac.authorization.k8s.io}]
+pause: {policy: true, enabled: true}
 profiles:
   $profile:
     agent: opencode
@@ -488,9 +489,10 @@ got=$(LC_ALL=C comm -13 "$out/can-i-base" "$out/can-i-user")
 want='pods [] [] [get list]
 pods/exec [] [] [create]
 pods/portforward [] [] [create]
-sandboxclaims.extensions.agents.x-k8s.io [] [] [create get list delete]'
+sandboxclaims.extensions.agents.x-k8s.io [] [] [create get list delete]
+sandboxes.agents.x-k8s.io [] [] [get patch]'
 if [ "$got" = "$want" ]; then
-  pass "a session user's rules are the Role's: claims, pods, exec and port-forward; no Secrets, no templates"
+  pass "a session user's rules are the Role's: claims, pods, exec, port-forward and the patch of sandboxes; no Secrets, no templates"
 else
   bad "a session user's rules are the Role's" "got:" "$got" "want:" "$want"
 fi
@@ -586,6 +588,39 @@ grep -q 'it holds work its remote does not' "$out/stop1.log" ||
 kc -n "$namespace" get sandboxclaims.extensions.agents.x-k8s.io "$name" > /dev/null 2>&1 ||
   fail "the claim survives a refused stop"
 pass "releve stop refuses while the stub's commit is unpushed, and keeps the claim"
+
+# pause and resume, as a session user: the unpushed commit is only on the
+# session's volume, so it shows that the workspace came back.
+printf '#!/bin/sh\nexec kubectl --context %s --as releve-e2e-user --as-group releve-e2e --as-group system:authenticated "$@"\n' \
+  "kind-$cluster" > "$out/kubectl-user"
+chmod +x "$out/kubectl-user"
+rel_user() { (cd "$co" && RELEVE_NAMESPACE=$namespace RELEVE_KUBECTL=$out/kubectl-user "$out/releve" "$@"); }
+session_pods() { kc -n "$namespace" get pods -l "agents.x-k8s.io/claim-uid=$uid" -o jsonpath='{.items[*].metadata.uid}'; }
+before=$(xc git -C "$ws" rev-parse HEAD)
+old_uid=$(session_pods)
+[ -n "$old_uid" ] || fail "the session has a pod before the pause"
+rel_user pause --timeout 2m > "$out/pause.log" 2>&1 || fail "releve pause" "$(cat "$out/pause.log")"
+got=$(session_pods)
+[ -z "$got" ] || fail "no pod is left when releve pause returns" "pods: $got"
+rel_user list --no-check > "$out/list-paused.log" 2>&1 || fail "releve list on a paused session" "$(cat "$out/list-paused.log")"
+grep "^$name " "$out/list-paused.log" | grep -q ' paused ' ||
+  fail "releve list shows the paused session" "$(cat "$out/list-paused.log")"
+if rel_user stop > "$out/stop-paused.log" 2>&1; then
+  fail "releve stop refuses a paused session" "$(cat "$out/stop-paused.log")"
+fi
+grep -qF "releve resume $name" "$out/stop-paused.log" ||
+  fail "releve stop points a paused session to resume" "$(cat "$out/stop-paused.log")"
+pass "a session user pauses the session: its pod is gone, and stop refuses"
+rel_user resume --timeout 5m > "$out/resume.log" 2>&1 || fail "releve resume" "$(cat "$out/resume.log")"
+pod=$(kc -n "$namespace" get pods -l "agents.x-k8s.io/claim-uid=$uid" -o jsonpath='{.items[0].metadata.name}')
+got=$(session_pods)
+[ -n "$got" ] && [ "$got" != "$old_uid" ] || fail "resume makes a new pod" "before $old_uid, after $got"
+# session-init has finished once the agent's server answers.
+agent_answers() { [ "$(xc session-init password 2> /dev/null | jq -r '[(.starting // false | tostring), (.error // "")] | join("|")')" = 'false|' ]; }
+wait_until 120 agent_answers || fail "the agent starts again after a resume" "$(kc -n "$namespace" logs "$pod" -c session 2>&1 | tail -20)"
+got=$(xc git -C "$ws" rev-parse HEAD)
+[ "$got" = "$before" ] || fail "the workspace survives a pause" "HEAD $got, want $before"
+pass "a session user resumes it: a new pod, the agent running, the unpushed commit $before still there"
 
 # The push goes through the gate; the forge holds it.
 head=$(xc git -C "$ws" rev-parse HEAD)

@@ -371,7 +371,11 @@ and other ports stop at the proxy.
 
 The Role `releve-session-user` lets the people who run sessions create,
 read and delete claims, read pods, and exec and port-forward into them;
-it grants nothing on Secrets, templates or warm pools. A default-deny
+it grants nothing on Secrets, templates or warm pools. With
+`pause.enabled` it also grants `get` and `patch` on Sandboxes, which the
+admission policy `releve-pause-<namespace>` limits to
+`spec.operatingMode` of a claimed Sandbox
+([ADR 0009](adr/0009-pause-under-an-admission-policy.md)). A default-deny
 policy covers the rest of the namespace. The values are described in
 [charts/releve/README.md](../charts/releve/README.md).
 
@@ -462,11 +466,22 @@ a recorded push time; `--force` turns both into warnings. It then logs a
 Claude session out and deletes the claim; the sandbox, the pod and the
 volume follow through owner references.
 
+`pause` sets the operating mode of the claim's Sandbox to `Suspended` and
+waits for the Sandbox to report its pod gone; the claim reads suspended
+earlier, while the pod is in its grace period. It does not check for
+unpushed work, since the session volume stays. Running processes end, and
+what is outside that volume is lost, the push gate's mirror included: the
+gate fetches it again. `resume` sets the mode back and waits as `start`
+does. The new pod is made from the Sandbox's own copy of the template, so
+it keeps the images the session started with. `stop` refuses a paused
+session, whose work it cannot check, unless `--force`.
+
 `make test-e2e` runs a session's lifecycle on kind with no model: a
 local registry, Agent Sandbox, Forgejo on https behind a CA made for
-the run, the chart with a stub agent, and `releve start`, `open` and
-`stop` against them; then a second profile, on the terminal interface,
-through `start`, `attach` and `stop`. CI runs it on every code change.
+the run, the chart with a stub agent, and `releve start`, `open`,
+`pause`, `resume` and `stop` against them; then a second profile, on the
+terminal interface, through `start`, `attach` and `stop`. CI runs it on
+every code change.
 
 The same run checks the session's confinement: no forge credential and
 no service account token in the agent's container; the push gate's

@@ -14,3 +14,4 @@ changes only through a new record superseding it.
 | [0006](0006-cli-drives-kubectl.md) | The command-line tool drives kubectl | accepted |
 | [0007](0007-signed-releases.md) | Releases are signed by the tag workflow, and the gate mints GitHub App tokens | accepted, superseded in part by 0008 |
 | [0008](0008-claude-code-image-not-published.md) | The Claude Code image is built by each installation | accepted |
+| [0009](0009-pause-under-an-admission-policy.md) | Session users pause Sandboxes under an admission policy | accepted |
