@@ -24,10 +24,12 @@ push to main is refused.](docs/assets/readme-hero.svg)
 
 ## What you get
 
-- A profile per way of working: the agent, the model, the image and the
-  hosts a session may reach, as Helm values.
+- A profile per way of working: the agent, the model, the image, the
+  tools installed in advance and the hosts a session may reach, as Helm
+  values.
 - A fresh pod per session, claimed from a warm pool, on one `agent/`
-  branch, and deleted once its work is pushed.
+  branch, and deleted once its work is pushed. Where the chart allows it,
+  a session can be paused and resumed with its workspace.
 - A push gate beside the agent that holds the forge credential and
   forwards only the pushes the session may make.
 - A network policy that lets a session reach cluster DNS, the forge, the
@@ -46,7 +48,7 @@ for the cluster where the chart is installed:
 releve -n <namespace> start --profile <profile>
 releve -n <namespace> list
 releve -n <namespace> attach     # the session's terminal
-releve -n <namespace> open       # its interface
+releve -n <namespace> open       # its web interface, if its profile has one
 releve -n <namespace> pause      # free its compute, keep its workspace
 releve -n <namespace> resume
 releve -n <namespace> stop
