@@ -22,6 +22,8 @@ func TestMainRefusesABadCommandLine(t *testing.T) {
 		{"attach", "a", "b"},
 		{"list", "extra"},
 		{"stop", "--nope"},
+		{"pause", "a", "b"},
+		{"resume", "--force"},
 	} {
 		var out, errw bytes.Buffer
 		if code := Main(context.Background(), args, nil, &out, &errw, noEnv); code != 2 {

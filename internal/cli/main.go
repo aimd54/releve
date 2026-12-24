@@ -35,6 +35,11 @@ commands:
                   open the session's terminal
   open [--port n] [--no-browser] [--timeout 5m] [session]
                   reach the session's interface, once it has started
+  pause [--timeout 5m] [session]
+                  end the session's pod and keep its workspace; the chart's
+                  pause.enabled grants it
+  resume [--timeout 5m] [session]
+                  start a paused session again
   stop [--force] [session]
                   check that the work is pushed, deliver memories and private
                   files, log Claude out and delete the session
@@ -115,6 +120,16 @@ func (a App) run(ctx context.Context, cmd string, args []string) int {
 		fs.BoolVar(&o.NoBrowser, "no-browser", false, "print the address without opening a browser")
 		fs.DurationVar(&o.Timeout, "timeout", 5*time.Minute, "how long to wait for opencode to answer in the session")
 		run = func() error { o.Name = fs.Arg(0); return a.Open(ctx, o) }
+	case "pause", "resume":
+		var o PauseOptions
+		fs.DurationVar(&o.Timeout, "timeout", 5*time.Minute, "how long to wait for the session's pod")
+		run = func() error {
+			o.Name = fs.Arg(0)
+			if cmd == "pause" {
+				return a.Pause(ctx, o)
+			}
+			return a.Resume(ctx, o)
+		}
 	case "stop":
 		var o StopOptions
 		fs.BoolVar(&o.Force, "force", false, "stop despite unpushed work or undelivered memories")

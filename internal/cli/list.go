@@ -42,6 +42,8 @@ func (a App) List(ctx context.Context, check bool) error {
 			state = "stopping"
 		case c.Ready && ok:
 			state = "running"
+		case c.Paused():
+			state = "paused"
 		case c.Reason != "":
 			state = c.Reason
 		}

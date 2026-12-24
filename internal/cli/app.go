@@ -1,8 +1,9 @@
 // Copyright The releve Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package cli is releve's command-line tool: it starts, lists, reaches
-// and stops sessions through kubectl and the user's kubectl configuration.
+// Package cli is releve's command-line tool: it starts, lists, reaches,
+// pauses and stops sessions through kubectl and the user's kubectl
+// configuration.
 package cli
 
 import (
@@ -79,6 +80,9 @@ func (a App) target(ctx context.Context, name string) (claim.Claim, error) {
 func (a App) running(ctx context.Context, cl claim.Claim) (claim.Pod, error) {
 	p, err := a.Claims.Pod(ctx, cl)
 	if errors.Is(err, claim.ErrNoPod) {
+		if cl.Paused() {
+			return p, fmt.Errorf("session %s is paused (releve resume %s starts it again)", cl.Name, cl.Name)
+		}
 		return p, fmt.Errorf("session %s has no running pod", cl.Name)
 	}
 	return p, err

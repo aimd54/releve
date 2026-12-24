@@ -58,6 +58,10 @@ func (a App) Start(ctx context.Context, o StartOptions) error {
 		return err
 	}
 	if len(held) > 0 {
+		if held[0].Paused() {
+			return fmt.Errorf("session %s on %s %s is paused: releve resume %s starts it again",
+				held[0].Name, req.Repository, req.Branch, held[0].Name)
+		}
 		return fmt.Errorf("session %s already runs on %s %s: two sessions would push the same branch",
 			held[0].Name, req.Repository, req.Branch)
 	}
