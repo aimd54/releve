@@ -4,7 +4,7 @@
 # The session image: a base with git, tmux, mise, gellee and
 # session-init, and one target per agent. linux/amd64 only.
 
-FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd/ cmd/
@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 go build -tags testgate -trimpath -ldflags='-s -w' -o /out/ses
 
 # The end to end test's stub agent and netprobe; only the e2e target
 # uses them.
-FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS stub-agent
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS stub-agent
 WORKDIR /src
 COPY go.mod ./
 COPY tests/e2e/stubagent/ tests/e2e/stubagent/
@@ -29,7 +29,7 @@ ADD https://github.com/aimd54/gellee.git#9b0cb1794dead5a673c148c0da46ca70d5f8e4b
 WORKDIR /src/web
 RUN npm ci && npm run build
 
-FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS gellee
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS gellee
 COPY --from=gellee-web /src /src
 WORKDIR /src
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/gellee ./cmd/gellee
