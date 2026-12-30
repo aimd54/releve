@@ -24,7 +24,7 @@ COPY tests/e2e/netprobe/ tests/e2e/netprobe/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/netprobe ./tests/e2e/netprobe
 
 # gellee v0.5.0, by commit; its binary embeds the dashboard's build.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS gellee-web
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS gellee-web
 ADD https://github.com/aimd54/gellee.git#9b0cb1794dead5a673c148c0da46ca70d5f8e4b4 /src
 WORKDIR /src/web
 RUN npm ci && npm run build
