@@ -34,7 +34,7 @@ COPY --from=gellee-web /src /src
 WORKDIR /src
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/gellee ./cmd/gellee
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS agents
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS agents
 ADD --checksum=sha256:707ad7e061a871d06bb8bc6ef2d0b8ea9b75402b106bfc31fae0b3e0806740e9 \
   https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.337.tgz /tmp/claude.tgz
 ADD --checksum=sha256:51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff \
@@ -43,7 +43,7 @@ RUN mkdir -p /out \
  && tar -xzf /tmp/claude.tgz -C /out --strip-components=1 package/claude \
  && tar -xzf /tmp/opencode.tgz -C /out opencode
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS base
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS base
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bsdextrautils ca-certificates git jq tini tmux \
  && rm -rf /var/lib/apt/lists/* \
